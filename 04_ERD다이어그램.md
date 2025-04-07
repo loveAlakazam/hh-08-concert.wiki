@@ -1,6 +1,29 @@
 # ERD 다이어그램
 
+---
+## 3차 ERD 
+
+![erd-ver-3](./images/erd-ver-3.png)
+
+### 예약 테이블과의 연관 카디널리티 분석
+
+![erd-v3-reservation-cardinality](./images/erd-v3-reservation-cardinality.png)
+
+> (AS-IS) 
+  - 예약:유저 = 1:1
+  - 예약:콘서트 = 1:1
+  - 예약:콘서트 날짜 = 1:1
+  - 예약:콘서트 좌석 = 1:1
+> (TO-BE) 
+  - 예약:유저 = 1:N
+  - 예약:콘서트 = N:1
+  - 예약:콘서트 날짜 = N:1
+  - 예약:콘서트 좌석 = 1:1
+
+---
 ## 2차 ERD
+
+- 테이블개수 추가
 
 ![erd-ver-2](./images/erd-ver-2.png)
 
