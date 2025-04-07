@@ -1,5 +1,10 @@
 # ERD 다이어그램
 
+## 2차 ERD
+
+![erd-ver-2](./images/erd-ver-2.png)
+
+
 ---
 ## 1차 ERD
 
