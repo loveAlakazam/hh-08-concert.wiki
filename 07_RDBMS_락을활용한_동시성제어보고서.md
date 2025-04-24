@@ -2,7 +2,7 @@
 
 - [[동시성테스트1] 서로다른 2명이 좌석을 동시에 동일한 좌석을 예약을 했을때, 1명만 예약에 성공한다](#동시성테스트1-서로다른-2명이-좌석을-동시에-동일한-좌석을-예약을-했을때-1명만-예약에-성공한다)
 
-- [동시성테스트2] 포인트는 충전과 사용을 동시에 나타낼 수 없다.
+- [[동시성테스트2] 포인트는 충전과 사용을 동시에 호출하면 안된다]()
 
 ---
 
@@ -203,7 +203,201 @@ Duplicate entry 라고 나왔는데 결국은 concertSeatId = 1인 콘서트좌�
 
 ---
 
-## **[동시성테스트2] 포인트는 충전과 사용을 동시에 나타낼 수 없다.**
+## **[동시성테스트2] 포인트는 충전과 사용을 동시에 호출되면 안된다**
+
+포인트 충전/ 포인트 사용 기능은 모두 "유저포인트"를 공유자원으로 한다. 여기서는 서로다른 유저들이 접근하는게 아니라, 같은 유저가 보유한 포인트에 대한 동시성제어이다. 포인트와 같은 돈 개념은 데이터의 정합성이 깨지지 않아야한다.
+
+아래는 동시에 포인트충전/사용 하는 케이스이다. 두개의 트랜잭션이 동시에 실행을 하게되므로 실패가 나오는게 당연하다.
+이 테스트의 목적도 동시에 충전과 사용을 할 수 없어야한다.
+만일 이런 동시요청 상황이 나온다하더라도 먼저 락을 잡은 트랜잭션이 수행하고나서 다음 트랜잭션이 진행할 수 있어야한다.
+
+```java
+ @Test
+ @Order(1)
+ void 포인트_충전과_사용은_동시에_실행되면_안된다() throws Exception {
+  // given
+  long userId = sampleUser.getId();
+
+  // 먼저 10,000원 충전
+  userService.chargePoint(UserPointCommand.ChargePoint.of(userId, 10_000L));
+
+  // 두 작업이 동시에 실행되도록 조율하는 CyclicBarrier
+  CyclicBarrier barrier = new CyclicBarrier(2);
+
+  ExecutorService executor = Executors.newFixedThreadPool(2);
+  List<Future<Void>> results = new ArrayList<>();
+
+  // 충전 쓰레드
+  results.add(executor.submit(() -> {
+   barrier.await(); // 🔥 다른 스레드가 도달할 때까지 대기
+   userService.chargePoint(UserPointCommand.ChargePoint.of(userId, 5_000L));
+   return null;
+  }));
+
+  // 사용 쓰레드
+  results.add(executor.submit(() -> {
+   barrier.await(); // 🔥 두 스레드가 동시에 실행되도록 조율
+   userService.usePoint(UserPointCommand.UsePoint.of(userId, 5_000L));
+   return null;
+  }));
+
+  // when: 두 작업이 완료될 때까지 기다림
+  for (Future<Void> result : results) {
+   result.get(); // 예외 발생 시 여기서 잡힘
+  }
+
+  // then: 최종 포인트는 10,000 + 5,000 - 5,000 = 10,000
+  UserInfo.GetCurrentPoint info = userService.getCurrentPoint(UserPointCommand.GetCurrentPoint.of(userId));
+  assertEquals(10_000L, info.point());
+ }
+```
+
+실패메시지는 다음과 같다. 그 이유를 살펴보자. 만일 코드라인대로 순차적으로 진행한다면 10000원이 나와야한다. 충전쓰레드만 실행되어 15000원이 나왔다. 데이터의 정합성이 깨진 RaceCondition의 대표적인 사례다. 하지만 테스트의 목표는 동시에 충전과 실행을 하면 안된다.
+
+```shell
+org.opentest4j.AssertionFailedError:
+필요: 10000
+실제   :15000
+```
+
+이번에도 3개의 락을 사용해서 나타내보기로 했다.
 
 ### 낙관적락
 
+> 관련커밋
+
+- 낙관적락 적용: [40c1335](https://github.com/loveAlakazam/hh-08-concert/commit/40c13359528a5e63108790551c6a281dfaf4667b)
+
+> 테스트 실행결과: 실패
+
+유저포인트가 공유자원이므로 UserPoint에 version필드를 추가만 하면된다.
+
+```java
+@Entity
+@Table(name = "user_points")
+public class UserPoint{
+ /**
+  * 유저 포인트 ID
+  */
+ @Id
+ @GeneratedValue(strategy = GenerationType.IDENTITY)
+ @Column(name ="id", nullable = false, updatable = false)
+ private long id;
+ @Column(name ="point", nullable = false)
+ private long point = 0; // 잔액
+
+ @Version
+ private int version; // 👈 버젼 필드 추가
+
+    ...
+}
+```
+
+하지만 통합테스트케이스를 실행해보면 아래와같은 에러로 실패가 나온다.
+
+```shell
+java.util.concurrent.ExecutionException: org.springframework.orm.ObjectOptimisticLockingFailureException: Row was updated or deleted by another transaction (or unsaved-value mapping was incorrect): [io.hhplus.concert.domain.user.UserPoint#1]
+```
+
+`OptimisticLockingFailureException` 이 발생했다. 왜 발생했는지 살펴보자.
+동시에 실행했다해도, 콘솔로그를 보면 '충전' 이 먼저 요청했고, '사용'이 그다음으로 요청했다.
+
+먼저 '충전' 요청을 실행하여 row가 업데이트되었는데 '사용'에서의 ver과 충전이후에서의 버젼이 서로 맞지 않아서 실패한거다.
+
+그림으로 보면 먼저들어온 트랜잭션의 변경으로 인해서 version이 변경됐으므로 다른트랜잭션은 version이 다르므로 변경을 할 수 없다. 즉 동시요청을 못하도록 막는다.
+
+![optimistic-lock-conflict](./images/optimistic-lock-conflict.png)
+
+<br>
+
+### 비관적락 - 공유락(s-lock)
+
+> 테스트 실행결과: 실패
+
+> 관련커밋
+
+- s-lock 적용: [334b48d](https://github.com/loveAlakazam/hh-08-concert/commit/334b48d2d246d118aeabd449b9f930d36a18b9f5)
+
+```java
+@Service
+@RequiredArgsConstructor
+public class UserService {
+    ...
+
+    @Transactional
+    public UserInfo.ChargePoint chargePoint(UserPointCommand.ChargePoint command) {
+        // 유저 포인트정보 조회 (공유락 사용)
+        UserPoint userPoint = userPointRepository.findUserPointWithSharedLock(command.userId());
+        if(userPoint == null)
+            throw new BusinessException(UserErrorCode.NOT_EXIST_USER);
+            ...
+    }
+    @Transactional
+    public UserInfo.UsePoint usePoint(UserPointCommand.UsePoint command) {
+        // 유저 정보 조회 (공유락 사용)
+        UserPoint userPoint = userPointRepository.findUserPointWithSharedLock(command.userId());
+        if(userPoint == null) throw new BusinessException(UserErrorCode.NOT_EXIST_USER);
+        ....
+    }
+}
+```
+
+포인트사용, 포인트충전에서 포인트조회하는 로직에 공유락을 걸어봤다. 걸어보고 수행해봤더니
+아래와 같은 에러가 나왔다. 즉, 둘다 포인트를 업데이트하려고했으나 쓰기경합이 발생하여 DeadLock이 발생했다.
+
+```shell
+java.util.concurrent.ExecutionException: org.springframework.dao.CannotAcquireLockException: could not execute statement [Deadlock found when trying to get lock; try restarting transaction] [update user_points set point=?,user_id=? where id=?]; SQL [update user_points set point=?,user_id=? where id=?]
+
+Caused by: org.hibernate.exception.LockAcquisitionException: could not execute statement [Deadlock found when trying to get lock; try restarting transaction] [update user_points set point=?,user_id=? where id=?]
+```
+
+낙관적락처럼 버젼이 다르면 빠른 실패를 나타내지않고, 쓰기 락을 얻어서 연산이 수행될 때까지 기다리다가 아무도 쓰기락을 얻지 못해서 발생하는 에러이다. 데드락이 발생하게되면 데이터베이스 뿐만 아니라 애플리케이션 성능에도 영향을 줄수 있다.
+
+즉 동시에 포인트 충전/사용 을 하면 안된다는 조건에는 부합하지만, 읽기락은 두 트랜잭션 모두 갖고있고 서로 읽기가 가능하다. 하지만 쓰기접근했을때 아무도 락이 없다고 생각하여 동시에 쓰기 연산을 수행하려고했지만 데드락이 발생했고 성능저하이슈로 s-lock은 적합하지 않다.
+
+![slock-conflict](./images/slock-conflict.png)
+
+<br>
+
+### 비관적락 - 배타락(x-lock)
+
+> 테스트 실행결과: 성공
+
+> 관련커밋
+
+- x-lock 적용: [e7f8de4](https://github.com/loveAlakazam/hh-08-concert/commit/e7f8de40ae43fa85611c5f4ab6f3393ab3a3e2c7)
+
+<br>
+
+배타락의 경우에는 락을 얻은 트랜잭션은 읽기/쓰기 권한을 갖고 다른 트랜잭션은 읽기조차 안되기때문에 끝날때까지 무조건 기다려야한다. 여기서도 포인트충전이 먼저 실행되고 그다음에 포인트 사용이 실행된다. 포인트 충전을 보면 락을 얻은 트랜잭션은 읽기와 쓰기를 모두 실행하고있다.
+
+```shell
+Hibernate: select up1_0.id,up1_0.point,up1_0.user_id from user_points up1_0 join users u1_0 on u1_0.id=up1_0.user_id where u1_0.id=? for update
+Hibernate: insert into user_point_histories (amount,created_at,deleted,status,updated_at,user_point_id) values (?,?,?,?,?,?)
+Hibernate: update user_points set point=?,user_id=? where id=?
+2025-04-24T22:11:15.793+09:00  INFO 98807 --- [concert] [pool-2-thread-1] .d.u.UserPointConcurrencyIntegrationTest : ::: 포인트 충전 스레드 실행
+2025-04-24T22:11:15.794+09:00  INFO 98807 --- [concert] [pool-2-thread-2] .d.u.UserPointConcurrencyIntegrationTest : ::: 포인트 사용 스레드 실행
+
+
+Hibernate: select up1_0.id,up1_0.point,up1_0.user_id from user_points up1_0 join users u1_0 on u1_0.id=up1_0.user_id where u1_0.id=? for update
+Hibernate: select up1_0.id,up1_0.point,up1_0.user_id from user_points up1_0 join users u1_0 on u1_0.id=up1_0.user_id where u1_0.id=? for update
+Hibernate: insert into user_point_histories (amount,created_at,deleted,status,updated_at,user_point_id) values (?,?,?,?,?,?)
+Hibernate: update user_points set point=?,user_id=? where id=?
+Hibernate: insert into user_point_histories (amount,created_at,deleted,status,updated_at,user_point_id) values (?,?,?,?,?,?)
+
+
+2025-04-24T22:11:15.810+09:00  INFO 98807 --- [concert] [           main] .d.u.UserPointConcurrencyIntegrationTest : 소요시간: 16ms
+Hibernate: update user_points set point=?,user_id=? where id=?
+2025-04-24T22:11:15.853+09:00  INFO 98807 --- [concert] [           main] .d.u.UserPointConcurrencyIntegrationTest : 소요시간: 59ms
+
+```
+
+배타적락은 동시요청이 들어왔을 때, 먼저 쓰기선점을 하게되어 다른 트랜잭션의 접근을 막아서라도 데이터정합성을 깨지지않고 동시성을 사전에 막을 수 있다. 쓰기 선점이 있기에 유일하게 성공을 했다. 데이터의 정합성을 지키는 것은 좋지만, 이 테스트의 목적과는 맞지 않다. 동시에 충전하고 사용이 가능하면 안된다. 의도치않게 혹은 악의적으로 (잔액이 모자르지 않는다면) 포인트를 사용할 수 도 있다는 것이니까.
+
+---
+
+## 결론
+
+[동시성테스트1] 에서는 낙관적락을 사용하기로 했다. 왜냐하면 세개의 락모두 성공한다했을때 빠른 성능이며, 물리적인 실제 락이 아닌 논리락이기 때문에 많은 트래픽에서 처리가 가능하기때문이다. 좌석 예약을 성공한 사람 1명을 제외한 나머지사람들은 빠른 실패처리를 해줄수 있기때문이다.
+
+[동시성테스트2] 에서는 돈과 같이 데이터의 정합성이 중요하다면 배타락(x-lock)을 사용하는게 옳지만, 포인트를 동시에 충전하거나 사용이 가능하게 된다. 나의 콘서트 예약서비스에서는 동시에 사용과 충전이 가능하지 않다. 따라서 포인트 충전과 사용을 막아야하며 버젼이 다름으로써 동시에 쓰기를 제한하며 빠른 실패처리를 할 수 있는 낙관적락을 사용하기로 했다.
