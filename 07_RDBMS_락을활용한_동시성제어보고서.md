@@ -2,7 +2,7 @@
 
 - [[동시성테스트1] 서로다른 2명이 좌석을 동시에 동일한 좌석을 예약을 했을때, 1명만 예약에 성공한다](#동시성테스트1-서로다른-2명이-좌석을-동시에-동일한-좌석을-예약을-했을때-1명만-예약에-성공한다)
 
-- [[동시성테스트2] 포인트는 충전과 사용을 동시에 호출하면 안된다](#동시성테스트2-포인트는-충전과-사용을-동시에-호출되면-안된다)
+- [[동시성테스트2] 포인트는 충전과 사용을 동시에 호출되더라도 데이터의 정합성을 지켜야한다](#동시성테스트2-포인트는-충전과-사용을-동시에-호출되더라도-데이터의-정합성을-지켜야한다)
 
 ---
 
@@ -203,12 +203,12 @@ Duplicate entry 라고 나왔는데 결국은 concertSeatId = 1인 콘서트좌�
 
 ---
 
-## **[동시성테스트2] 포인트는 충전과 사용을 동시에 호출되면 안된다**
+## **[동시성테스트2] 포인트는 충전과 사용을 동시에 호출되더라도 데이터의 정합성을 지켜야한다**
 
 포인트 충전/ 포인트 사용 기능은 모두 "유저포인트"를 공유자원으로 한다. 여기서는 서로다른 유저들이 접근하는게 아니라, 같은 유저가 보유한 포인트에 대한 동시성제어이다. 포인트와 같은 돈 개념은 데이터의 정합성이 깨지지 않아야한다.
 
 아래는 동시에 포인트충전/사용 하는 케이스이다. 두개의 트랜잭션이 동시에 실행을 하게되므로 실패가 나오는게 당연하다.
-이 테스트의 목적도 동시에 충전과 사용을 할 수 없어야한다.
+이 테스트의 목적도 동시에 충전과 사용을 하면 안되지만, 데이터의 정합성을 지켜야한다.
 만일 이런 동시요청 상황이 나온다하더라도 먼저 락을 잡은 트랜잭션이 수행하고나서 다음 트랜잭션이 진행할 수 있어야한다.
 
 ```java
@@ -302,11 +302,95 @@ java.util.concurrent.ExecutionException: org.springframework.orm.ObjectOptimisti
 `OptimisticLockingFailureException` 이 발생했다. 왜 발생했는지 살펴보자.
 동시에 실행했다해도, 콘솔로그를 보면 '충전' 이 먼저 요청했고, '사용'이 그다음으로 요청했다.
 
-먼저 '충전' 요청을 실행하여 row가 업데이트되었는데 '사용'에서의 ver과 충전이후에서의 버젼이 서로 맞지 않아서 실패한거다.
+먼저 '충전' 요청을 실행하여 row가 업데이트되었는데 '사용'에서의 version과 충전이후에서의 version이 서로 맞지 않아서 실패한거다.
 
-그림으로 보면 먼저들어온 트랜잭션의 변경으로 인해서 version이 변경됐으므로 다른트랜잭션은 version이 다르므로 변경을 할 수 없다. 즉 동시요청을 못하도록 막는다.
+> 동시 충전/사용 요청시 실행순서가 충전 -> 사용 일때
 
 ![optimistic-lock-conflict](./images/optimistic-lock-conflict.png)
+
+그림으로 보면 먼저들어온 트랜잭션의 변경으로 인해서 version이 변경됐으므로 다른트랜잭션은 version이 다르므로 변경을 할 수 없다.
+
+동시요청은 못하지만 실행순서가 포인트 충전만되고 포인트 사용에서는 `OptimisticLockingFailureException`이 발생한거다.
+
+반대로 실행하다가 포인트 사용이 먼저 실행되고 나중에 충전 으로 될 수 있다.
+
+> 동시 충전/사용 요청시 실행순서가 사용 -> 충전 일때
+
+![optimistic-lock-conflict2](./images/optimistic-lock-conflict2.png)
+
+아래 테스트코드는 포인트 충전과 사용이 동시에 요청했을때 낙관적락으로는 데이터정합성을 지키기 어려움을 증명했으며, 실행할때마다 순서가 달라져서 데이터의 정합성이 깨짐을 보여준다.
+
+```java
+@Test
+void 포인트_충전과_사용이_동시에_진행할때_둘중하나는_OptimisticLockException예외를_발생시킨다() throws Exception {
+  // given
+  long userId = sampleUser.getId();
+
+  // 먼저 10,000원 충전
+  userService.chargePoint(UserPointCommand.ChargePoint.of(userId, 10_000L));
+
+  // 두 작업이 동시에 실행되도록 조율하는 CyclicBarrier
+  CyclicBarrier barrier = new CyclicBarrier(2);
+
+  ExecutorService executor = Executors.newFixedThreadPool(2);
+  List<Future<String>> results = new ArrayList<>();
+
+  // 충전 쓰레드
+  results.add(executor.submit(() -> {
+   try{
+    log.info("::: 포인트 충전 스레드 실행");
+    barrier.await(); // 🔥 다른 스레드가 도달할 때까지 대기
+    userService.chargePoint(UserPointCommand.ChargePoint.of(userId, 5_000L));
+    return "충전 성공";
+   } catch(ObjectOptimisticLockingFailureException e){
+    return "충전 충돌";
+   }
+  }));
+
+  // 사용 쓰레드
+  results.add(executor.submit(() -> {
+   try {
+    log.info("::: 포인트 사용 스레드 실행");
+    barrier.await(); // 🔥 두 스레드가 동시에 실행되도록 조율
+    userService.usePoint(UserPointCommand.UsePoint.of(userId, 5_000L));
+    return "사용 성공";
+
+   } catch (ObjectOptimisticLockingFailureException e) {
+    return "사용 충돌";
+   }
+  }));
+
+  // when: 두 작업이 완료될 때까지 기다림
+  List<String> messages = new ArrayList<>();
+  for (Future<String> result : results) {
+   messages.add(result.get()); // 예외 발생 시 여기서 잡힘
+  }
+
+  // 충전/사용 중 하나는 반드시 성공하고 하나는 충돌이어야 한다
+  log.info("결과메시지: {}", messages);
+  assertTrue(messages.contains("충전 성공") || messages.contains("사용 성공"));
+  assertTrue(messages.contains("충전 충돌") || messages.contains("사용 충돌"));
+
+  // then
+  UserInfo.GetCurrentPoint info = userService.getCurrentPoint(UserPointCommand.GetCurrentPoint.of(userId));
+  log.info("보유포인트 : {}", info.point());
+  assertTrue(info.point() == 15000 || info.point() == 5000);
+}
+
+```
+
+```shell
+# 1번째 통합테스트 실행 결과
+INFO 99601 --- [concert] [main] .d.u.UserPointConcurrencyIntegrationTest : 결과메시지: [충전 충돌, 사용 성공]
+INFO 99601 --- [concert] [main] .d.u.UserPointConcurrencyIntegrationTest : 보유포인트 : 5000
+
+# 2번째 통합테스트 실행 결과
+INFO 24054 --- [concert] [main] .d.u.UserPointConcurrencyIntegrationTest : 결과메시지: [충전 성공, 사용 충돌]
+INFO 24054 --- [concert] [main] .d.u.UserPointConcurrencyIntegrationTest : 보유포인트 : 15000
+```
+
+포인트 충전과 사용이 동시에 들어왔을 때 먼저들어온 트랜잭션만 처리하고 나머지 트랜잭션은 수정하지 못하도록 막아준다.
+하지만 동시 요청될때, 충전이 먼저될지, 사용이 먼저될지는 알 수 없으며 보유포인트에 대한 정합성에 깨진다.
 
 <br>
 
@@ -392,7 +476,8 @@ Hibernate: update user_points set point=?,user_id=? where id=?
 
 ```
 
-배타적락은 동시요청이 들어왔을 때, 먼저 쓰기선점을 하게되어 다른 트랜잭션의 접근을 막아서라도 데이터정합성을 깨지지않고 동시성을 사전에 막을 수 있다. 쓰기 선점이 있기에 유일하게 성공을 했다. 데이터의 정합성을 지키는 것은 좋지만, 이 테스트의 목적과는 맞지 않다. 동시에 충전하고 사용이 가능하면 안된다. 의도치않게 혹은 악의적으로 (잔액이 모자르지 않는다면) 포인트를 사용할 수 도 있다는 것이니까.
+배타적락은 동시요청이 들어왔을 때, 먼저 쓰기선점을 하게되어 다른 트랜잭션의 접근을 막아서라도 데이터정합성을 깨지지않고 동시성을 사전에 막을 수 있다.
+쓰기 선점이 있기에 유일하게 성공을 했다.
 
 ---
 
@@ -400,4 +485,5 @@ Hibernate: update user_points set point=?,user_id=? where id=?
 
 [동시성테스트1] 에서는 낙관적락을 사용하기로 했다. 왜냐하면 세개의 락모두 성공한다했을때 빠른 성능이며, 물리적인 실제 락이 아닌 논리락이기 때문에 많은 트래픽에서 처리가 가능하기때문이다. 좌석 예약을 성공한 사람 1명을 제외한 나머지사람들은 빠른 실패처리를 해줄수 있기때문이다.
 
-[동시성테스트2] 에서는 돈과 같이 데이터의 정합성이 중요하다면 배타락(x-lock)을 사용하는게 옳지만, 포인트를 동시에 충전하거나 사용이 가능하게 된다. 나의 콘서트 예약서비스에서는 동시에 사용과 충전이 가능하지 않다. 따라서 포인트 충전과 사용을 막아야하며 버젼이 다름으로써 동시에 쓰기를 제한하며 빠른 실패처리를 할 수 있는 낙관적락을 사용하기로 했다.
+[동시성테스트2] 에서는 여기서는 헷갈렸다 데이터의 정합성을 포기하고 낙관락을 사용할까, 아니면 동시요청을 막음으로써 데이터의 정합성을 희생시킬건지 어느락을 써야될지 많이 고민했다.
+결국은 최종적으로 데이터의 정합성을 지키는 비관적락 배타락(x-lock)을 사용하기로 했다. 동시에 충전/사용 요청하는 상황이 오면 안되겠지만, 동시에 요청을 해야되는 상황이 왔을 때에도 순서를 지켜서 데이터의 정합성을 지키는게 중요하다고 판단된다. '돈' 은 정합성이 깨지면 안된다. 따라서 다른락들도 적용해보면서 비교를 해봤는데, 배타락(x-lock)만이 포인트를 동시에 충전/사용 요청이 와도 유일하게 정합성을 지켜서 성공을 한 케이스이기 때문이다.
