@@ -112,7 +112,24 @@ public ConcertSeat extends BaseEntity {
 실패한 다른 트랜잭션에서 발생한 예외를 보면 `DataIntegrityViolationException` 이며 이 예외의 내용은 다음과 같다
 
 ```shell
-could not execute statement [Duplicate entry '1' for key 'reservations.UKgkvtcnho475cr4f4xmqmv7t4d'] [insert into reservations (concert_id,concert_date_id,concert_seat_id,created_at,deleted,payment_id,reserved_at,status,temp_reservation_expired_at,updated_at,user_id) values (?,?,?,?,?,?,?,?,?,?,?)]
+could not execute statement
+[Duplicate entry '1' for key 'reservations.UKgkvtcnho475cr4f4xmqmv7t4d']
+[
+    insert into reservations (
+        concert_id,
+        concert_date_id,
+        concert_seat_id,
+        created_at,
+        deleted,
+        payment_id,
+        reserved_at,
+        status,
+        temp_reservation_expired_at,
+        updated_at,
+        user_id
+    )
+    values (?,?,?,?,?,?,?,?,?,?,?)
+]
 ```
 
 Duplicate entry 라고 나왔는데 결국은 concertSeatId = 1인 콘서트좌석 정보를 변경쿼리를 호출하려고하는 것이다. 즉 insert문의 실행중 쓰기 충돌이 발생한것이다. 여러 트랜잭션이 동시에 insert를 시도한 것이므로 데이터베이스에서는 실패가 나올 수 밖에 없다. 따라서 `s-lock`은 쓰기충돌을 막아줄 수 없다는걸 실습코드를 통해 알게됐다.
@@ -296,7 +313,10 @@ public class UserPoint{
 하지만 통합테스트케이스를 실행해보면 아래와같은 에러로 실패가 나온다.
 
 ```shell
-java.util.concurrent.ExecutionException: org.springframework.orm.ObjectOptimisticLockingFailureException: Row was updated or deleted by another transaction (or unsaved-value mapping was incorrect): [io.hhplus.concert.domain.user.UserPoint#1]
+java.util.concurrent.ExecutionException
+: org.springframework.orm.ObjectOptimisticLockingFailureException
+: Row was updated or deleted by another transaction (or unsaved-value mapping was incorrect)
+: [io.hhplus.concert.domain.user.UserPoint#1]
 ```
 
 `OptimisticLockingFailureException` 이 발생했다. 왜 발생했는지 살펴보자.
@@ -430,9 +450,17 @@ public class UserService {
 아래와 같은 에러가 나왔다. 즉, 둘다 포인트를 업데이트하려고했으나 쓰기경합이 발생하여 DeadLock이 발생했다.
 
 ```shell
-java.util.concurrent.ExecutionException: org.springframework.dao.CannotAcquireLockException: could not execute statement [Deadlock found when trying to get lock; try restarting transaction] [update user_points set point=?,user_id=? where id=?]; SQL [update user_points set point=?,user_id=? where id=?]
+java.util.concurrent.ExecutionException
+: org.springframework.dao.CannotAcquireLockException
+: could not execute statement
+[Deadlock found when trying to get lock; try restarting transaction]
+[update user_points set point=?,user_id=? where id=?];
+SQL [update user_points set point=?,user_id=? where id=?]
 
-Caused by: org.hibernate.exception.LockAcquisitionException: could not execute statement [Deadlock found when trying to get lock; try restarting transaction] [update user_points set point=?,user_id=? where id=?]
+Caused by: org.hibernate.exception.LockAcquisitionException
+: could not execute statement
+[Deadlock found when trying to get lock; try restarting transaction]
+[update user_points set point=?,user_id=? where id=?]
 ```
 
 낙관적락처럼 버젼이 다르면 빠른 실패를 나타내지않고, 쓰기 락을 얻어서 연산이 수행될 때까지 기다리다가 아무도 쓰기락을 얻지 못해서 발생하는 에러이다. 데드락이 발생하게되면 데이터베이스 뿐만 아니라 애플리케이션 성능에도 영향을 줄수 있다.
@@ -459,8 +487,9 @@ Caused by: org.hibernate.exception.LockAcquisitionException: could not execute s
 Hibernate: select up1_0.id,up1_0.point,up1_0.user_id from user_points up1_0 join users u1_0 on u1_0.id=up1_0.user_id where u1_0.id=? for update
 Hibernate: insert into user_point_histories (amount,created_at,deleted,status,updated_at,user_point_id) values (?,?,?,?,?,?)
 Hibernate: update user_points set point=?,user_id=? where id=?
-2025-04-24T22:11:15.793+09:00  INFO 98807 --- [concert] [pool-2-thread-1] .d.u.UserPointConcurrencyIntegrationTest : ::: 포인트 충전 스레드 실행
-2025-04-24T22:11:15.794+09:00  INFO 98807 --- [concert] [pool-2-thread-2] .d.u.UserPointConcurrencyIntegrationTest : ::: 포인트 사용 스레드 실행
+
+INFO 98807 --- [concert] [pool-2-thread-1] .d.u.UserPointConcurrencyIntegrationTest : ::: 포인트 충전 스레드 실행
+INFO 98807 --- [concert] [pool-2-thread-2] .d.u.UserPointConcurrencyIntegrationTest : ::: 포인트 사용 스레드 실행
 
 
 Hibernate: select up1_0.id,up1_0.point,up1_0.user_id from user_points up1_0 join users u1_0 on u1_0.id=up1_0.user_id where u1_0.id=? for update
@@ -470,9 +499,10 @@ Hibernate: update user_points set point=?,user_id=? where id=?
 Hibernate: insert into user_point_histories (amount,created_at,deleted,status,updated_at,user_point_id) values (?,?,?,?,?,?)
 
 
-2025-04-24T22:11:15.810+09:00  INFO 98807 --- [concert] [           main] .d.u.UserPointConcurrencyIntegrationTest : 소요시간: 16ms
+INFO 98807 --- [concert] [main] .d.u.UserPointConcurrencyIntegrationTest : 소요시간: 16ms
 Hibernate: update user_points set point=?,user_id=? where id=?
-2025-04-24T22:11:15.853+09:00  INFO 98807 --- [concert] [           main] .d.u.UserPointConcurrencyIntegrationTest : 소요시간: 59ms
+
+INFO 98807 --- [concert] [main] .d.u.UserPointConcurrencyIntegrationTest : 소요시간: 59ms
 
 ```
 
@@ -483,7 +513,7 @@ Hibernate: update user_points set point=?,user_id=? where id=?
 
 ## 결론
 
-[동시성테스트1] 에서는 낙관적락을 사용하기로 했다. 왜냐하면 세개의 락모두 성공한다했을때 빠른 성능이며, 물리적인 실제 락이 아닌 논리락이기 때문에 많은 트래픽에서 처리가 가능하기때문이다. 좌석 예약을 성공한 사람 1명을 제외한 나머지사람들은 빠른 실패처리를 해줄수 있기때문이다.
+[동시성테스트1] 에서는 **낙관적락**을 사용하기로 했다. 왜냐하면 세개의 락모두 성공한다했을때 빠른 성능이며, 물리적인 실제 락이 아닌 논리락이기 때문에 많은 트래픽에서 처리가 가능하기때문이다. 좌석 예약을 성공한 사람 1명을 제외한 나머지사람들은 빠른 실패처리를 해줄수 있기때문이다.
 
 [동시성테스트2] 에서는 여기서는 헷갈렸다 데이터의 정합성을 포기하고 낙관락을 사용할까, 아니면 동시요청을 막음으로써 데이터의 정합성을 희생시킬건지 어느락을 써야될지 많이 고민했다.
-결국은 최종적으로 데이터의 정합성을 지키는 비관적락 배타락(x-lock)을 사용하기로 했다. 동시에 충전/사용 요청하는 상황이 오면 안되겠지만, 동시에 요청을 해야되는 상황이 왔을 때에도 순서를 지켜서 데이터의 정합성을 지키는게 중요하다고 판단된다. '돈' 은 정합성이 깨지면 안된다. 따라서 다른락들도 적용해보면서 비교를 해봤는데, 배타락(x-lock)만이 포인트를 동시에 충전/사용 요청이 와도 유일하게 정합성을 지켜서 성공을 한 케이스이기 때문이다.
+결국은 최종적으로 데이터의 정합성을 지키는 **비관적락 배타락(x-lock)**을 사용하기로 했다. 동시에 충전/사용 요청하는 상황이 오면 안되겠지만, 동시에 요청을 해야되는 상황이 왔을 때에도 순서를 지켜서 데이터의 정합성을 지키는게 중요하다고 판단된다. '돈' 은 정합성이 깨지면 안된다. 따라서 다른락들도 적용해보면서 비교를 해봤는데, 배타락(x-lock)만이 포인트를 동시에 충전/사용 요청이 와도 유일하게 정합성을 지켜서 성공을 한 케이스이기 때문이다.
