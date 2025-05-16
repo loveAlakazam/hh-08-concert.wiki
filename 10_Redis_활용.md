@@ -8,8 +8,6 @@
 
 ## 레디스의 자료형을 활용한 랭킹 시스템
 
-![common_ranking_arch](./images/common_ranking_arch.png)
-
 ### 일간 랭킹 설계도
 
 활용한 레디스 자료구조: **Sorted Set을 활용**
