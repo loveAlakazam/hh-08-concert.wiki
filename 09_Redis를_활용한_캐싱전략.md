@@ -12,27 +12,42 @@
 
 ## 콘서트 목록 조회
 
+- read-through
+- TTL: 25h
+
 ![concert-read-through](./images/concert-read-through.png)
 
 ![ttl-25hours](./images/ttl-25hours.png)
 
 ## 콘서트 일정 목록 조회
 
+- read-through
+- TTL: 25h
+
 ![concert-date-read-through](./images/concert-read-through.png)
 
 ## 콘서트 좌석 목록 조회
+
+- read-through
+- TTL: 1h
 
 ![concert-seat-read-through](./images/concert-read-through.png)
 
 ## 좌석 임시예약
 
+- cache-evict로 변경
+
 ![concert-seat-read-through](./images/concert-temp-reserve-write-through.png)
 
 ## 예약 취소
 
+- cache-evict 로 변경
+
 ![concert-cancel-reserve-write-through](./images/concert-cancel-reserve-write-through.png)
 
 ## 토큰 발급
+
+- write-through
 
 ![token-waiting-write-through](./images/token-waiting-write-through.png)
 
