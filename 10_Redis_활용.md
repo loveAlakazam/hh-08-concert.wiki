@@ -4,7 +4,15 @@
 
 - 대기열토큰기능을 Redis로 마이그레이션시켜서 데이터베이스의 부담을 줄일 수 있습니다.
 
+# 문제
+
+- 만일 이 모든 기능들을 RDBMS가 처리한다면, 테이블에 맞춰야하며, 복잡한 연산을 사용해야되며 비용이 많이 듭니다.
+
+- 정형적이지 않은 데이터 관리가 어렵습니다.
+
 # 해결방안
+
+Key-Value 기반의 NoSQL 데이터베이스를 사용하여 정형적이지 않은 데이터관리도 가능합니다.
 
 ## 레디스의 자료형을 활용한 랭킹 시스템
 
@@ -25,9 +33,9 @@
 
 (2) 매진이된 시점의 unix-timestamp 값을 score에 넣습니다.
 
-- 일간랭킹은 레디스 자료구조인 SortedSet 으로 선택했습니다.
 - 일간랭킹의 TTL은 25시간으로 해놨습니다.
-- 일간랭킹의 key는 soldout:daily_rank:{YYYY-MM-DD} 입니다.
+- 일간랭킹의 key는 `soldout:daily_rank:{YYYY-MM-DD}` 입니다.
+- 일간랭킹의 구성멤버는 `concert:{concertId}:{concertDate}` 형식입니다. (예: `concert:1:2025-05-15`)
 - unix-timestamp값을 score로 하여 매진시점을 기록하고 ZADD로 SortedSet에 넣습니다.
 
 ### 주간 랭킹 설계도
@@ -36,9 +44,15 @@
 
 ![weekly_ranking_arch](./images/weekly_ranking_arch.png)
 
-- 주간랭킹 계산방법
+- 주간랭킹의 TTL은 24시간으로 했습니다. 그 이유는 매일 0시마다 지난 6일치 데이터집계가 갱신되기 때문입니다.
 
 ![weekly_ranking_calc](./images/weekly_ranking_calc.png)
+<br>
+
+- 주간랭킹의 key는 `soldout:weekly_rank:{YYYY-MM-DD}` 입니다.
+- 지난 일간랭킹들은 0시에 스냅샷으로 저장시켰습니다.
+- 주간랭킹의 구성멤버는 `concert:{concertId}:{concertDate}` 형식입니다. (예: `concert:1:2025-05-15`)
+- 일간랭킹과 다르게 주간랭킹은 구성멤버의 `{concertId}` 영역을 파싱합니다. concertId 는 콘서트 식별자입니다. 콘서트 식별자의 출현빈도를 score로 계산하며, 가장 높은 score를 가진순으로 주간인기콘서트로 나타냈습니다.
 
 ## 레디스의 자료형을 활용한 대기열 시스템
 
