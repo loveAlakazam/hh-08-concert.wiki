@@ -78,6 +78,47 @@ Redis를 활용하여 비동기로 동작하는 시스템의 전반적으로 나
 
 ![07_token_system_arch](./images/07_token_system_arch.png)
 
+# 성능 및 개선 결과
+
+토큰관련 핵심기능 3개에 대한 처리속도 통합테스트 를 나타내봤습니다.
+성능뿐만아니라 코드라인 수도 대폭줄었습니다. 비교에 활용되는 코드라인수는 주석//줄바꿈문자를 제외한 코드블록내 코드라인수를 의미합니다.
+
+## 토큰정보 조회
+
+> 개선전 - 진행시간: 154ms
+> ![getTokenByUuid_before](./images/getTokenByUuid_before.png)
+
+- 관련 서비스 코드: [개선전 getTokenByUUID 서비스로직 - 2줄](https://github.com/loveAlakazam/hh-08-concert/blob/comparison-redis-step14/src/main/java/io/hhplus/concert/domain/token/TokenService.java#L24-L27)
+
+> 개선후 - 진행시간: 38ms
+> ![getTokenByUuid_after.png](./images/getTokenByUuid_after.png)
+
+- 관련 서비스 소스코드: [개선후 getTokenByUUID 서비스로직 - 2줄](https://github.com/loveAlakazam/hh-08-concert/blob/step14/src/main/java/io/hhplus/concert/domain/token/TokenService.java#L21-L25)
+
+## 대기열 토큰 100개 발급
+
+> 개선전 - 진행시간: 1835ms
+> ![issueWaitingToken_before.png](./images/issueWaitingToken_before.png)
+
+- 관련 서비스 소스코드: [개선전 issueWaitingToken 서비스로직- 14줄](https://github.com/loveAlakazam/hh-08-concert/blob/comparison-redis-step14/src/main/java/io/hhplus/concert/domain/token/TokenService.java#L29-L63)
+
+> 개선후 - 진행시간: 862ms
+> ![issueWaitingToken_after.png](./images/issueWaitingToken_after.png)
+
+- 관련 서비스 소스코드: [개선후 issueWaitingToken 서비스로직- 4줄](https://github.com/loveAlakazam/hh-08-concert/blob/step14/src/main/java/io/hhplus/concert/domain/token/TokenService.java#L28-L39)
+
+## 대기열 토큰 100개 활성화
+
+> 개선전 - 진행시간: 4081ms
+> ![activeToken_before](./images/activeToken_before.png)
+
+- 관련 서비스 소스코드: [개선전 activeToken 서비스로직 - 12줄](https://github.com/loveAlakazam/hh-08-concert/blob/comparison-redis-step14/src/main/java/io/hhplus/concert/domain/token/TokenService.java#L69-L95)
+
+> 개선후 - 진행시간: 403ms
+> ![activateToken_after](./images/activateToken_after.png)
+
+- 관련 서비스 소스코드: [개선후 activeToken 서비스로직 - 2줄](https://github.com/loveAlakazam/hh-08-concert/blob/step14/src/main/java/io/hhplus/concert/domain/token/TokenService.java#L43-L46)
+
 # 보완점
 
 대기열토큰에서 토큰 활성화는 이벤트로 발생하는게 아니라 특정 시간규칙으로 스케줄러로 호출하여 활성화가 일어났습니다.
