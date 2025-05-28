@@ -2,13 +2,13 @@
 
 Kafka 는 메시지큐 중 하나입니다. 그렇다면 비동기 메시지큐가 무엇이고, Kafka는 무엇이고 어떻게 활용되는지 알아봅시다.
 
-**Message Queue**
+### **Message Queue**
 
 ![12_message_queue.png](./images/12_message_queue.png)
 
-메시지큐는 서로다른 시스템간에 비동기적으로 메시지를 전달하기위한 중간 저장소(버퍼)를 의미합니다.
+Message Queue는 서로다른 시스템간에 비동기적으로 메시지를 전달하기위한 중간 저장소(버퍼)를 의미합니다.
 
-메시지큐는 6가지의 특징을 갖습니다.
+> Message Queue 의 특징
 
 1. **일대일 메시지 전달** (Point-To-Point)
 2. **비동기 처리**
@@ -19,13 +19,15 @@ Kafka 는 메시지큐 중 하나입니다. 그렇다면 비동기 메시지큐�
 
 <br>
 
-**Pub/Sub Pattern**
+---
+
+### **Pub/Sub Pattern**
 
 ![12_pubsub_pattern.png](./images/12_pubsub_pattern.png)
 
 Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic에 발행하고, 구독자(Subscriber)가 관심있는 주제를 구독하여 메시지를 받는 비동기 이벤트 메시징 모델입니다. 메시지큐와 달리 1개의 메시지를 여러 구독자에게 전달할 수 있습니다.
 
-Pub/Sub 패턴은 5가지 특징을 갖습니다.
+> Pub/Sub 패턴 특징
 
 1. **발행자와 구독자의 분리** (Decoupling)
 2. **확장성**
@@ -35,9 +37,11 @@ Pub/Sub 패턴은 5가지 특징을 갖습니다.
 
 <br>
 
-**Apache Kafka**
+---
 
-공식문서에서는 Kafka를 이벤트 스트리밍 플랫폼 이라고 정의를 했습니다.
+### **Apache Kafka**
+
+공식문서에서는 Kafka를 이벤트 스트리밍 플랫폼 으로 정의합니다.
 
 ```md
 Apache Kafka is an event streaming platform.
@@ -46,10 +50,6 @@ Apache Kafka is an event streaming platform.
 **Event Streaming Platform**
 
 ![12_event_streaming.png](./images/12_event_streaming.png)
-
-```md
-event streaming platform = event(사건) + streaming(실시간 데이터 흐름)
-```
 
 이벤트(event)는 비즈니스 서비스에서 발생하는 사실을 의미합니다. 이벤트들을 실시간으로 수집/저장/전달/처리/확장/복원 기능을 모두 갖춘 시스템을 의미합니다.
 
@@ -66,6 +66,16 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 5. **실시간처리**
 6. **유연한 소비모델**
 
+<br>
+
+## 1-1. Kafka 는 무슨목적으로 사용할까?
+
+복잡한 데이터 파이프라인은 배포와 장애대응에 어렵고, 데이터 프로토콜이 여러종류일경우 프로토콜을 변경하려고 할 때 유지보수가 어려워지는 불편함이 있습니다. Kafka는 Producer 와 Consumer 간의 복잡한 데이터흐름들을 간결하게 나타냄으로써 문제를 해결했습니다.
+
+Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consumer 간의 결합도를 낮춰줍니다. 다양한 서비스간에서 발생하는 이벤트들을 빠르고 효율적으로 처리해줍니다.
+
+<br>
+
 > Kafka 사용 사례
 
 1. 여러 서버의 로그 수집
@@ -76,50 +86,63 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 
 <br>
 
-## 1-1. Kafka 는 무슨목적으로 사용할까?
+---
 
-복잡한 데이터 파이프라인은 배포와 장애대응에 어렵고, 데이터 프로토콜이 여러종류일경우 프로토콜을 변경하려고 할 때 유지보수가 어려워지는 불편함이 있습니다. Kafka는 Producer 와 Consumer 간의 복잡한 데이터흐름들을 간결하게 나타냄으로써 문제를 해결했습니다.
+> **Kafka는 왜 빠를까?** 👉 Append-Only-Log 구조의 디스크기반 순차쓰기 + Zero-Copy
 
-Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer와 Consumer 간의 결합도를 낮춰줍니다. 다양한 서비스간에서 발생하는 이벤트들을 빠르고 효율적으로 처리해줍니다.
+1. **Append-Only Log 구조**
 
-> **Kafka는 왜 빠를까?**
-
-- **Append-Only Log 구조**
-  메시지를 디스크에 순차적으로 기록하여 랜덤I/O가 없습니다. Random I/O(direct access)는 하드디스크의 드라이브의 플래터(원판)을 돌려서 읽어야할 데이터가 저장된 위치로 디스크 헤더를 이동시킨다음 다음데이터를 읽는 것을 의미합니다.
-
-- **Zero Copy**
-  `sendFile()` 시스템콜을 사용하여 데이터브로커를 소켓으로 바로전송하여 CPU 사용을 최소화 시킵니다.
-
-- **Page Cache**
-  OS 파일시스템의 캐시를 적극활용하여 디스크 I/O를 최소화하였습니다.
-
-- **Batch 처리 및 압축**
-  여러 메시지를 하나의 배치로 전송하여 네트워크 효율성을 극대화했습니다.
+- **데이터가 항상 끝에 추가(append)되기만 하는 로그파일 구조** 입니다. 삭제나 중간 수정없이 **오직 순서대로 쓰기** 만 하는 구조를 의미합니다.
+- Kafka는 Partition 단위로 로그파일을 유지하며, Producer가 전송한 메시지를 로그파일의 맨끝에 순차적으로 저장합니다.
+- 메시지를 디스크에 순차적으로 기록하여 랜덤I/O가 없습니다. Random I/O(direct access)는 하드디스크의 드라이브의 플래터(원판)을 돌려서 읽어야할 데이터가 저장된 위치로 디스크 헤더를 이동시킨다음 다음데이터를 읽는 것을 의미합니다.
 
 <br>
 
-> **Kafka가 왜 처리량이 높을까?**
+2. **Zero Copy**
 
-- **Partition 기반의 분산처리**
-  Topic이 여러개의 Partition으로 나눠져있기때문에 병렬처리가 가능합니다.
+- 애플리케이션이 데이터를 처리하지 않고, **커널이 직접 디스크에서 네트워크 소켓으로 복사** 하는 기술을 의미합니다.
+- Kafka에서는 `sendFile()` 시스템콜을 호출하여 디스크(데이터 브로커)에 저장된 메시지를 중간에 사용자 공간에 가져오지않고 곧바로 소켓으로 바로 전송합니다. 이로인해 복사단계가 최소화되어 CPU 사용을 최소화 시켜줍니다.
 
-- **Producer/Consumer 병렬처리 가능**
-  Producer는 각 Partition에 병렬로 메시지를 전송하고, Consumer도 병렬로 메시지를 소비하기 때문입니다.
+3. **Page Cache**
 
-- **Clustering**
-  여러개의 Broker가 병렬로 Topic을 분산처리하여 수평확장이 가능하기 때문입니다.
+OS 파일시스템의 캐시를 적극활용하여 디스크 I/O를 최소화하였습니다.
 
-<br>
+4. **Batch 처리 및 압축**
 
-> **Kafka가 왜 고가용성이 높을까?**
-
-<br>
-
-> **Kafka는 왜 지연이 낮을까?** >
+여러 메시지를 하나의 배치로 전송하여 네트워크 효율성을 극대화했습니다.
 
 <br>
 
 ---
+
+> **Kafka가 왜 처리량이 높을까?** 👉 수평확장구조 + 병렬처리모델
+
+- **Partition 기반의 분산처리** :
+  Topic이 여러개의 Partition으로 나눠져있기때문에 병렬처리가 가능합니다.
+
+- **Producer/Consumer 병렬처리 가능** :
+  Producer는 각 Partition에 병렬로 메시지를 전송하고, Consumer도 병렬로 메시지를 소비하기 때문입니다.
+
+- **Clustering** :
+  여러개의 Broker가 병렬로 Topic을 분산처리하여 수평확장이 가능하기 때문입니다.
+
+<br>
+
+---
+
+> **Kafka가 왜 고가용성(high-availability) 일까?** 👉 복제 + 자동 장애 복구 메커니즘
+
+- **Partition Replication (Topic Replication)** : 각 Partition은 Leader-Follower 구조로 여러개의 Broker에 복제되어 저장되어있습니다.
+
+- **ISR (In-Sync-Replicas)**
+
+<br>
+
+---
+
+> **Kafka는 왜 지연이 낮을까?** 👉 Pull 기반 소비
+
+<br>
 
 ## 1-2. Kafka 핵심 구성요소 용어 정리
 
