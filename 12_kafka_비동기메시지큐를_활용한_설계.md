@@ -84,11 +84,11 @@ Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consume
 4. 데이터 파이프라인
 5. 사용자 행동 이벤트 기반 푸시/이메일 실시간 알림
 
-<br>
-
 ---
 
-> **Kafka는 왜 빠를까?** 👉 Append-Only-Log 구조의 디스크기반 순차쓰기 + Zero-Copy
+### **Kafka는 왜 빠를까?**
+
+> 👉 Append-Only-Log 구조의 디스크기반 순차쓰기 + Zero-Copy
 
 1. **Append-Only Log 구조**
 
@@ -105,17 +105,19 @@ Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consume
 
 3. **Page Cache**
 
-OS 파일시스템의 캐시를 적극활용하여 디스크 I/O를 최소화하였습니다.
+- OS 파일시스템의 캐시를 적극활용하여 디스크 I/O를 최소화하였습니다.
 
 4. **Batch 처리 및 압축**
 
-여러 메시지를 하나의 배치로 전송하여 네트워크 효율성을 극대화했습니다.
+- 여러 메시지를 하나의 배치로 전송하여 네트워크 효율성을 극대화했습니다.
 
 <br>
 
 ---
 
-> **Kafka가 왜 처리량이 높을까?** 👉 수평확장구조 + 병렬처리모델
+### **Kafka가 왜 처리량이 높을까?**
+
+> 👉 수평확장구조 + 병렬처리모델
 
 - **Partition 기반의 분산처리** :
   Topic이 여러개의 Partition으로 나눠져있기때문에 병렬처리가 가능합니다.
@@ -130,7 +132,9 @@ OS 파일시스템의 캐시를 적극활용하여 디스크 I/O를 최소화하
 
 ---
 
-> **Kafka가 왜 고가용성(high-availability) 일까?** 👉 복제 + 자동 장애 복구 메커니즘
+### **Kafka가 왜 고가용성(high-availability) 일까?**
+
+> 👉 복제 + 자동 장애 복구 메커니즘
 
 - **Partition Replication (Topic Replication)** : 각 Partition은 Leader-Follower 구조로 여러개의 Broker에 복제되어 저장되어있습니다.
 
@@ -140,7 +144,9 @@ OS 파일시스템의 캐시를 적극활용하여 디스크 I/O를 최소화하
 
 ---
 
-> **Kafka는 왜 지연이 낮을까?** 👉 Pull 기반 소비
+### **Kafka는 왜 지연이 낮을까?**
+
+> 👉 Pull 기반 소비
 
 <br>
 
