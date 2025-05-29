@@ -395,6 +395,10 @@ Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic�
 
 ## 1-6. 데이터 멱등성 처리 전략
 
+> Idempotent Consumer/Producer 에 대한 자세한 원리는 아래 블로그를 확인하면 많이 도움이 됩니다.
+>
+> - [Idempotent Producer and Consumer](https://medium.com/@shesh.soft/kafka-idempotent-producer-and-consumer-25c52402ceb9)
+
 ### [Idempotent Consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html)
 
 ![12_idempotent_consumer.png](./images/12_idempotent_consumer.png)
@@ -424,7 +428,7 @@ Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic�
 - Kafka에서는 Producer가 메시지를 전송하려고 할때, `Producer의 고유 ID` 와 `sequencee number`, `epoch` 정보를 함께 보냅니다.
   - `Producer의 고유 ID` : kafka가 부여하는 Producer들을 구분하기 위한 식별자 입니다.
   - `sequence number` : Producer가 특정 Partition에 보낸 메시지의 순서번호를 의미합니다.
-    - 단, Partition의 Offset과 전혀 다른 개념이며, Offset은 Broker가 메시지를 저장할때 부여하는 고유번호입니다.
+    - 단, Partition의 Offset과 전혀 다른 개념이며, Offset은 Broker가 Partition에 메시지를 저장할때 부여하는 고유번호입니다.
   - `epoch` : 재시작 구분자 입니다.
 
 ---
@@ -470,6 +474,7 @@ Apache Kafka에 대한 개념을 학습하고, 콘서트시나리오에서 EDA(E
 - [conduktor kafkademy - idempotent kafka producer](https://learn.conduktor.io/kafka/idempotent-kafka-producer/)
 - [Confluent - Apache Kafka Performance](https://developer.confluent.io/learn/kafka-performance/)
 - [NetApp Instaclustr - kafka architecture](https://www.instaclustr.com/blog/apache-kafka-architecture/#:~:text=match%20at%20L232%20Leader%20The,for%20redundancy%20and%20failover%20purposes)
+- [Idempotent Producer and Consumer](https://medium.com/@shesh.soft/kafka-idempotent-producer-and-consumer-25c52402ceb9)
 - [우아콘2022 - 회원시스템 이벤트기반 아키텍쳐 구축하기](https://www.youtube.com/watch?v=b65zIH7sDug)
 - [Kafka Producer와 Consumer 동작원리와 고가용성](https://curiousjinan.tistory.com/entry/kafka-producer-consumer-high-availability)
 - [Kakao Tech Meet 2023 - 신뢰성있는 카프카 애플리케이션을 만드는 3가지 방법](https://www.youtube.com/watch?v=7_VdIFH6M6Q)
