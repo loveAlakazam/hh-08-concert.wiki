@@ -99,12 +99,20 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 
 <br>
 
-> **리밸런싱 (Rebalancing)**
+---
 
-- Consumer Group에 멤버 추가/제거 할때
-- Broker 또는 Partition에서 장애가 발생할때
+### **리밸런싱 (Rebalancing)**
+
+Kafka에서 리밸런싱은 다음과 같은 상황에서 Consumer와 Partition의 할당관계를 재조정하는 과정입니다.
+
+```md
+- Consumer Group에 멤버 추가 / 제거할 때
+- Broker 또는 Partition에서 장애가 발생할 때
 - Topic의 파티션개수가 변경될 때
-- Topic에 특정 Partition 에 대한 새로운 Consumer Group이 생성될 때
+```
+
+Partition이 다른 Consumer로 다시 할당되고, Consumer는 기존 Offset을 기준으로 메시지 소비를 이어갑니다.
+다만, 리밸런싱 중에는 짧은 downtime으로 잠시동안 메시지를 소비하지 못할 수 있습니다. Kafka는 `Sticky Assignor`, `Incremental Rebalance`, `Session Timeout 설정` 으로 리밸런싱의 부작용을 줄이는 기능을 제공하고 있습니다.
 
 ---
 
@@ -133,6 +141,7 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 - Offset 은 토픽별로, 파티션별로 별개로 지정됩니다.
 - Consumer가 어느지점까지 읽었는지 확인하기 위한 용도로 사용됩니다.
 - Offset값은 Parition 마다 다를 수 있습니다.
+- 새로운 Consumer Group을 추가하면, 할당된 Partition 의 초기 Offset이 0으로 초기화합니다.
 
 > Consumer가 데이터를 읽어올 때, Offset 처리 순서 설정
 
@@ -144,15 +153,26 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 
 ![12_offset_latest.png](./images/12_offset_latest.png)
 
-<br>
+<br><br>
 
 > Offset Commit 처리 방식
 
-1. `enable.auto.commit: true (default)` : 비명시적 offset commit (자동커밋)
+Offset 자동커밋 처리는 Consumer가 메시지를 어디까지 읽었는지(소비 완료지점)을 Kafka에게 알려주는 방식입니다.
+이 커밋의 여부에 따라서 메시지 중복처리 방지나, 재처리 여부를 결정합니다.
 
-- partition으로부터 데이터를 가져온후에 특정 consumer가 종료되거나 rebalancing이 발생하게되면 데이터 유실 혹은 중복이슈가 발생할 수 있는 설정방법.
+1. `enable.auto.commit: true` (default) : 비명시적 offset commit (자동커밋)
+
+- Kafka Consumer 가 주기적으로(`offset.interval.ms` 마다) 자동으로 현재 Offset을 커밋합니다.
+- 메시지 처리량이 많고, 정확한 일관성이 덜 중요한 경우에 사용합니다.
+- 메시지를 처리하기 전에 Offset이 커밋될 수 있어서 장애가 발생할때 **데이터 유실** 가능성이 있습니다.
+- 이미 커밋된 메시지를 다시 재처리가 되므로, **중복처리** 가능성이 있습니다.
 
 2. `enable.auto.commit: false` : 명시적 offset commit (수동커밋)
+
+- Offset Commit을 개발자가 수동으로 제어하며, `commitSync()`, `commitAsync()` 호출이 필요합니다.
+- 정확하게 처리완료후에 커밋을 하므로, 중복처리나 메시지 유실이 발생하지 않아서 높은 **정확성**을 보장합니다.
+- 장애/실패 복구상황에서 재처리 가능성을 컨트롤할 수 있습니다.
+- 커밋시점을 개발자가 관리하고 정해야하므로 코드 복잡도가 증가될 수 있습니다.
 
 <br><br>
 
@@ -242,17 +262,32 @@ Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consume
 - 그림의 예시로 들면 Broker가 3대면 replication이 3개 이므로, 파티션 partition#1 의 Leader Partition은 Broker1이 갖고있습니다. 2개로 구성합니다.
 - Replication 개수가 많아지면 Broker의 리소스 사용량이 늘어날 수 있기때문에, Kafka에 들어오는 데이터와 저장시간 설정을해서 replication 개수를 정하는 편입니다. 대개 Broker가 3대 이상일때 Broker 개수와 동일한 replication = 3 을 권장하는 편입니다.
 
+<br><br>
+
 **ISR (In-Sync-Replicas)**
 
-- ISR(In-Sync-Replica) 는 Leader Partition과 Follower Partition 들의 합을 의미합니다.
+- ISR(In-Sync-Replica) 는 **Leader Partition과 Follower Partition 들의 합** 을 의미합니다.
+- 설정된 `acks` 옵션에 따라, **Producer 에서 생성된 메시지가 Kafka에서 안전하게 저장** 됐는지를 나타냅니다.
 
 <br>
+
+> acks 옵션
+
+| acks 설정  | 의미                                                         |               손실 가능성               |
+| :--------: | :----------------------------------------------------------- | :-------------------------------------: |
+|  `acks=0`  | Kafka가 저장 확인여부를 기다리지 않음                        |         메시지 손실 가능성 높음         |
+|  `acks=1`  | Leader Partition 에만 저장되면 성공처리                      | Follower Partition에 복제하기 전에 응답 |
+| `acks=all` | Leader Partition + Follow Partition 모두에 저장되면 성공처리 |            메시지 손실 없음             |
+
+<br><br>
 
 ---
 
 ## 1-3. RabbitMQ vs Kafka 메시징큐 비교하기
 
 ![12_rabbitmq_vs_kafka.gif](./images/12_rabbitmq_vs_kafka.gif)
+
+---
 
 ### **Message Queue**
 
@@ -315,9 +350,9 @@ Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic�
 
 <br>
 
-### Transaction Outbox Pattern 전략
+### 1-5. Transaction Outbox Pattern 전략
 
-## 1-5. 데이터 멱등성 처리 전략 - idempotent Consumer
+## 1-6. 데이터 멱등성 처리 전략 - idempotent Consumer
 
 ---
 
