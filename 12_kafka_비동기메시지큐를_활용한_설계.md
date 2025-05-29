@@ -344,15 +344,11 @@ Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic�
 
 ## 1-4. Kafka 활용중 발생하는 에러케이스에 대한 해결전략
 
-### (Case 1) Kafka에서 토픽을 Consume 실패에 대한 해결전략 : DLT(Dead Letter Topic)
+### (Case 1) Kafka에서 토픽을 Consume 실패에 대한 해결전략 : DLT (Dead Letter Topic)
 
 <br>
 
-### (Case 2) Kafka에서 토픽을 Publish 실패에 대한 해결전략: Retry(재시도)
-
-<br>
-
-### (Case 3) Kafka에서의 메시지 전달 보장 방식 - 메시지 중복전달/유실 방지를 위해서라면 어떻게 해야할까?
+### (Case 2) Kafka에서의 메시지 전달 보장 방식 - 메시지 중복전달/유실 방지를 위해서라면 어떻게 해야할까?
 
 '메시지 전달 보장방식' 은 어떤 메시지가 몇번 전달됐는지를 보장하는 방식입니다. 애플리케이션이 데이터를 처리하거나 주고받을 때 '중복처리'나 '데이터 유실'을 어떻게 다루는지에 대해 결정해줍니다. Kafka에서는 '메시지 전달 보장방식'이 총 3가지가 있습니다.
 
@@ -364,9 +360,59 @@ Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic�
 
 <br>
 
-## 1-5. Transaction Outbox Pattern 전략
+## 1-5. [Transaction Outbox Pattern 전략](https://microservices.io/patterns/data/transactional-outbox.html)
 
-## 1-6. 데이터 멱등성 처리 전략 - idempotent Consumer
+![12_transaction_outbox_pattern.png](./images/12_transaction_outbox_pattern.png)
+
+- MSA에서 데이터베이스의 일관성과 메시지의 발행의 신뢰성을 보장하기 위한 디자인패턴 입니다.
+- 서비스의 데이터 변경을 반영하는 이벤트를 Message Broker에 안전하게 발행하면서 트랜잭션의 일관성을 유지하고 장애상황에서도 데이터 손실을 방지하는데 중요한 역할을 담당합니다.
+- 데이터베이스 트랜잭션과 이벤트발행을 안전하게 묶어서 관리할 수 있습니다.
+
+> 이 패턴을 사용하는 이유는 다음과 같습니다.
+
+1. 데이터의 일관성과 시스템 복원력 확보
+2. 서비스간 느슨한 결합
+3. 비동기적 확장성
+4. 시스템 장애발생시 복구능력
+5. Exactly Once 처리
+6. 비즈니스 로직과 Kafka 이벤트 발행 분리
+7. 데이터 일관성 유지 및 재발행 관리
+
+<br>
+
+## 1-6. 데이터 멱등성 처리 전략
+
+### [Idempotent Consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html)
+
+![12_idempotent_consumer.png](./images/12_idempotent_consumer.png)
+
+- Consumer에서 중복처리를 방지합니다.
+
+- 같은 메시지를 여러번 읽더라도 동일한 결과를 만들어내도록 처리하는 Consumer를 의미합니다. Idempotent Consumer 은 같은 메시지를 여러번 소비하는 문제(메시지 중복 처리)를 해결합니다.
+
+- 처리한 메시지의 ID를 DB에 저장하고, 이미 처리된 메시지들은 무시하여 처리이력을 저장합니다.
+
+- 중복메시지가 저장되지 않기위하여 Unique 제약조건을 설정하여 메시지에 고유식별자를 부여합니다.
+
+- 예를 들면 동일한 예약ID가 있으면 처리하지 않도록 해야합니다.
+
+<br>
+
+### [Idempotent Producer](https://learn.conduktor.io/kafka/idempotent-kafka-producer/)
+
+![12_idempotent_producer.png](./images/12_idempotent_producer.png)
+
+- Producer 측에서 중복저장을 방지합니다.
+
+- Idempotent Producer 는 Kafka에서 같은 메시지를 여러번 보내더라도, Broker가 딱 한번만 저장되도록 보장하는 전략을 의미합니다.
+
+- 네트워크 문제, 타임아웃 등으로 Producer가 재시도(retry)를 하게되는데, 이때 같은 메시지가 Kafka에 여러번 저장될 위험이 있습니다. 중복으로 메시지가 전달되어 중복으로 저장될 가능성이 있는 이유는 Kafka는 기본적으로 **At Least Once** (최소 한번 혹은 두번 이상 메시지 전달) 방식으로 전송을 하기 때문입니다.
+
+- Kafka에서는 Producer가 메시지를 전송하려고 할때, `Producer의 고유 ID` 와 `sequencee number`, `epoch` 정보를 함께 보냅니다.
+  - `Producer의 고유 ID` : kafka가 부여하는 Producer들을 구분하기 위한 식별자 입니다.
+  - `sequence number` : Producer가 특정 Partition에 보낸 메시지의 순서번호를 의미합니다.
+    - 단, Partition의 Offset과 전혀 다른 개념이며, Offset은 Broker가 메시지를 저장할때 부여하는 고유번호입니다.
+  - `epoch` : 재시작 구분자 입니다.
 
 ---
 
@@ -408,6 +454,9 @@ Apache Kafka에 대한 개념을 학습하고, 콘서트시나리오에서 EDA(E
 - [DEVOCEAN - Consumer 내부동작 원리와 구현](https://devocean.sk.com/community/detail.do?ID=165478&boardType=DEVOCEAN_STUDY&page=1)
 - [Spring Docs - DLT Processing](https://docs.spring.io/spring-cloud-stream-binder-kafka/docs/current/reference/html/dlq.html#kafka-dlq-processing)
 - [Microservice Architecture - Transactional Outbox Pattern](https://microservices.io/patterns/data/transactional-outbox.html)
+- [conduktor kafkademy - idempotent kafka producer](https://learn.conduktor.io/kafka/idempotent-kafka-producer/)
+- [Confluent - Apache Kafka Performance](https://developer.confluent.io/learn/kafka-performance/)
+- [NetApp Instaclustr - kafka architecture](https://www.instaclustr.com/blog/apache-kafka-architecture/#:~:text=match%20at%20L232%20Leader%20The,for%20redundancy%20and%20failover%20purposes)
 - [우아콘2022 - 회원시스템 이벤트기반 아키텍쳐 구축하기](https://www.youtube.com/watch?v=b65zIH7sDug)
 - [Kafka Producer와 Consumer 동작원리와 고가용성](https://curiousjinan.tistory.com/entry/kafka-producer-consumer-high-availability)
 - [Kakao Tech Meet 2023 - 신뢰성있는 카프카 애플리케이션을 만드는 3가지 방법](https://www.youtube.com/watch?v=7_VdIFH6M6Q)
