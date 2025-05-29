@@ -94,6 +94,7 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 - 메시지를 발행(write)하여 **Broker에게 전송하는 역할을 하는 서비스 애플리케이션/시스템** 을 의미합니다.
 - Topic의 특정 파티션으로 메시지를 전송하여 실시간 데이터 스트리밍이나 로깅시스템에 활용됩니다.
 - Producer는 효율적인 데이터 전송과 높은 처리량을 달성하기 위해 다양한 설정을 제공합니다.
+- Topic에 대한 파티션이 여러개인 경우 Round Robbin 방식으로 데이터를 넣습니다.
 
 ---
 
@@ -103,16 +104,41 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 
 - 메시지를 구독하는 역할을 담당하는 클라이언트 입니다.
 - **Broker로부터 특정 Topic의 파티션에서 메시지를 읽어와서** 애플리케이션에 필요한 처리를 수행합니다.
+- Consumer의 역할은 Topic의 Partition으로부터 데이터를 Polling 합니다.
+- Partition의 Offset 위치를 commit하여 기록합니다.
+- Consumer는 Topic의 Partition의 개수만큼 할당이 가능합니다.
+
+![12_consumer_group_1.png](./images/12_consumer_group1.png)
+![12_consumer_group_2.png](./images/12_consumer_group2.png)
+
+<br>
+
+- Consumer Group 내 Consumer 가 Partition의 숫자보다 많으면 비활성화되는 Consumer 가 발생할 수 있습니다. (`Partition 개수 >= Consumer Group 개수`)
+
+![12_consumer_group_3.png](./images/12_consumer_group3.png)
+
+<br>
+
+- Consumer가 Message를 읽어와도 Partition안에 있는 데이터들은 삭제되지 않고 Partition에 그대로 남습니다.
+
+- Consumer Group 내 Consumer 한개에 장애가 생겨도 다른 Consumer들은 할당된 Partition으로 부터 데이터를 읽어올 수 있습니다.
+
+- 각 Consumer 가 다른 파티션의 데이터를 독립적으로 처리할 수 있도록 합니다. 이는 전체 시스템의 병렬처리 능력과 효율성을 향상 시켜줍니다.
+
+- Consumer가 실행이 중지되었을 가정할 때, 재실행하면 중지되었던 시점을 기억하여 시작위치부터 다시 복구하여 데이터처리가 가능해집니다.
+
+<br>
 
 > Consumer Group
 
 - Consumer 들을 묶는 논리적인 그룹단위 입니다.
-- Consumer Group 내 Consumer 가 장애가 생겨도 다른 Consumer들이 데이터를 읽어올 수 있습니다.
+- 모든 Consumer들은 하나의 Consumer Group에 속해야합니다.
+- Kafka에서는 특정 Partition에 대한 Offset 관리를 Consumer Group단위로 수행합니다.
+- Consumer Group에 있는 Consumer들은 다른 Consumer Group에 영향을 미치지 않습니다. 1개의 Topic으로 들어온 데이터는 다양한 역할을 하는 Consumer들이 각자의 방식대로 처리됩니다.
+  - Consumer Group별로 Topic별로 Offset을 나누어 저장하기 때문입니다.
+  - 아래 그림으로 예를들면, Consumer Group1과 Consumer Group2 는 서로 영향을 미치지 않습니다.
 
-![12_partition_greater_than_consumer_groups.png](./images/12_partition_greater_than_consumer_groups.png)
-
-- Consumer Group 내 Consumer 가 Partition의 숫자보다 많으면 비활성화되는 Consumer 가 발생할 수 있습니다. (`Partition 개수 >= Consumer Group 개수`)
-- 각 Consumer 가 다른 파티션의 데이터를 독립적으로 처리할 수 있도록 합니다. 이는 전체 시스템의 병렬처리 능력과 효율성을 향상 시켜줍니다.
+![12_consumer_group_4.png](./images/12_consumer_group4.png)
 
 ---
 
@@ -129,19 +155,30 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 **Particition**
 
 - 각 Partition은 서로 독립적입니다.
+- Topic을 구성하는 Partition은 정렬되어있습니다. Partition 안에 들어있는 메시지들은 Offset이 오름차순으로 정렬되어있습니다.
+- Partition에 한번 쓰여진 데이터는 변경이 불가능합니다.
+- Message 데이터에 Key값이 제공되지않으면 랜덤하게 Partition에 할당됩니다.
 
 <br>
 
 **Offset**
 
-- 각 파티션을 구성하는 메시지 데이터에 부여된 index 를 의미하며, 0부터 시작합니다.
-- Offset값은 파티션마다 다를 수 있습니다.
-- 순서는 속해있는 파티션에서만 보장이 됩니다.
+- 각 Partition을 구성하는 메시지 데이터에 부여된 고유번호를 의미하며, 0부터 시작합니다.
+- Offset 은 토픽별로, 파티션별로 별개로 지정됩니다.
+- Consumer가 어느지점까지 읽었는지 확인하기 위한 용도로 사용됩니다.
+- Offset값은 Parition 마다 다를 수 있습니다.
 
 > Consumer가 데이터를 읽어올 때, Offset 처리 순서 설정
 
-1. `auto.offset.reset: earliest` : 가장 오래된 offset 레코드를 읽기 시작합니다.
-2. `auto.offset.reset: latest`: 가장 최신 offset 레코드를 읽기 시작합니다.
+1. `auto.offset.reset: earliest` : 가장 오래된 메시지 부터 먼저 읽기시작합니다. 아래 그림 예로는 Offset 값이 낮은 메시지부터 순차적으로 읽습니다. 밑의 그림의 예로들면 Offset이 0 -> 1 -> 2 순으로 메시지를 읽습니다.
+
+![12_offset_earliest.png](./images/12_offset_earliest.png)
+
+2. `auto.offset.reset: latest`: Patition 안에 이미 들어있는 메시지들은 읽지않고, 이후에 들어온 새로운 메시지를 먼저 읽습니다. 밑의 그림으로 예를 들면 Partition에 들어있는 Offset이 0,1,2 인 메시지들은 읽지않고, Producer에서 새로 발행한 메시지 3 -> 4 순으로 메시지를 읽습니다.
+
+![12_offset_latest.png](./images/12_offset_latest.png)
+
+<br>
 
 > Offset 처리 방식
 
