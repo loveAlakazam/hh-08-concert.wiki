@@ -259,8 +259,16 @@ Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consume
 
 - Broker 개수에 따라서 Replication 개수가 제한됩니다.
 - 원본파티션은 Leader Partition 이고, 복제본 파티션은 Follower Partition 으로 정의합니다.
-- 그림의 예시로 들면 Broker가 3대면 replication이 3개 이므로, 파티션 partition#1 의 Leader Partition은 Broker1이 갖고있습니다. 2개로 구성합니다.
+
+  - 그림의 예시로 들면 Broker가 3대면 replication이 3개 이므로, 파티션 partition#1 의 Leader Partition은 Broker1이 갖습니다. Broker2, Broker3은 각각 복제된 partition#1 Partition을 갖습니다.
+
+- Producer가 Topic에 Partition에 메시지를 전달할 때, 주로 Leader Partition 에서 메시지 전달을 받습니다.
+
 - Replication 개수가 많아지면 Broker의 리소스 사용량이 늘어날 수 있기때문에, Kafka에 들어오는 데이터와 저장시간 설정을해서 replication 개수를 정하는 편입니다. 대개 Broker가 3대 이상일때 Broker 개수와 동일한 replication = 3 을 권장하는 편입니다.
+
+- 파티션 partition#1 의 Leader Partition을 보유한 Broker1 이 만일 장애가 발생한다고 가정했을때, 복제본인 Follower Partition을 가진 Broker에서 데이터 복구를 하게되며, 해당 Follower Partition은 Leader Partition으로 승계하게됩니다.
+
+![12_partition_replication2.png](./images/12_partition_replication2.png)
 
 <br><br>
 
@@ -273,11 +281,11 @@ Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consume
 
 > acks 옵션
 
-| acks 설정  | 의미                                                         |               손실 가능성               |
-| :--------: | :----------------------------------------------------------- | :-------------------------------------: |
-|  `acks=0`  | Kafka가 저장 확인여부를 기다리지 않음                        |         메시지 손실 가능성 높음         |
-|  `acks=1`  | Leader Partition 에만 저장되면 성공처리                      | Follower Partition에 복제하기 전에 응답 |
-| `acks=all` | Leader Partition + Follow Partition 모두에 저장되면 성공처리 |            메시지 손실 없음             |
+| acks 설정  | 의미                                                         |                                                      손실 가능성                                                       |
+| :--------: | :----------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------: |
+|  `acks=0`  | Kafka가 저장 확인여부를 기다리지 않음                        |                                                메시지 손실 가능성 높음                                                 |
+|  `acks=1`  | Leader Partition 에만 저장되면 성공처리                      | Follower Partition에 복제를 하지않고 응답하기때문에 Leader Partition을 가진 Broker에서 장애가 발생하면 손실될 수 있음. |
+| `acks=all` | Leader Partition + Follow Partition 모두에 저장되면 성공처리 |                                                    메시지 손실 없음                                                    |
 
 <br><br>
 
@@ -350,7 +358,7 @@ Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic�
 
 <br>
 
-### 1-5. Transaction Outbox Pattern 전략
+## 1-5. Transaction Outbox Pattern 전략
 
 ## 1-6. 데이터 멱등성 처리 전략 - idempotent Consumer
 
