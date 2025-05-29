@@ -1,4 +1,4 @@
-# 1. Kafka 기초 학습 및 활용
+# 1. Kafka 기초 학습
 
 ### **Apache Kafka**
 
@@ -357,7 +357,7 @@ Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic�
 
 ## 1-4. Kafka 활용중 발생하는 에러케이스에 대한 해결전략
 
-### (Case 1) Kafka에서 토픽 Consume 실패에 대한 해결전략 : DLT (Dead Letter Topic)
+### (Case 1) Kafka에서 토픽 Consume 실패에 대한 해결전략 : [DLT (Dead Letter Topic)](https://www.baeldung.com/kafka-spring-dead-letter-queue)
 
 <br>
 
@@ -483,3 +483,4 @@ Apache Kafka에 대한 개념을 학습하고, 콘서트시나리오에서 EDA(E
 - [Kafka에서 파티션 증가 없이 동시 처리량을 늘리는 방법 - Parallel Consumer](https://d2.naver.com/helloworld/7181840)
 - [우아한 기술블로그 - 우리팀은 카프카를 어떻게 사용하고 있을까](https://techblog.woowahan.com/17386/)
 - [Kafka 메시지 전송보장 방식 알아보기(At Most Once, At Least Once, Exactly Once)](https://curiousjinan.tistory.com/entry/kafka-message-delivery-guarantees)
+- [Baeldung - Kafka Spring Dead Letter Queue](https://www.baeldung.com/kafka-spring-dead-letter-queue)
