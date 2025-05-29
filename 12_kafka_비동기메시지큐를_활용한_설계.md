@@ -51,9 +51,7 @@ Apache Kafka is an event streaming platform.
 
 ![12_event_streaming.png](./images/12_event_streaming.png)
 
-이벤트(event)는 비즈니스 서비스에서 발생하는 사실을 의미합니다. 이벤트들을 실시간으로 수집/저장/전달/처리/확장/복원 기능을 모두 갖춘 시스템을 의미합니다.
-
-예를들면 콘서트 예약, 예약된 좌석 결제 와 같은 비즈니스에서 발생한 상황들을 이벤트로 인식하고, 각 이벤트별로 스트리밍 데이터로 받아들여서 분석하는 것을 의미합니다. 따라서 이벤트 스트리밍 플랫폼은 다양한 시스템에서 발생하는 이벤트를 빠르고 효율적으로 수집하고 처리할 수 있는 환경을 제공합니다.
+이벤트(event)는 비즈니스 서비스에서 발생하는 사실을 의미합니다. 이벤트들을 실시간으로 수집/저장/전달/처리/확장/복원 기능을 모두 갖춘 시스템을 의미합니다. 예를들면 콘서트 예약, 예약된 좌석 결제 와 같은 비즈니스에서 발생한 상황들을 이벤트로 인식하고, 각 이벤트별로 스트리밍 데이터로 받아들여서 분석하는 것을 의미합니다. 따라서 이벤트 스트리밍 플랫폼은 다양한 시스템에서 발생하는 이벤트를 빠르고 효율적으로 수집하고 처리할 수 있는 환경을 제공합니다.
 
 Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를 실시간으로 저장/전파/처리 할 수 있는 분산이벤트 스트리밍 플랫폼입니다.
 
@@ -68,9 +66,100 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 
 <br>
 
-## 1-1. Kafka 는 무슨목적으로 사용할까?
+## 1-1. Kafka 핵심 구성요소 용어 정리
 
-복잡한 데이터 파이프라인은 배포와 장애대응에 어렵고, 데이터 프로토콜이 여러종류일경우 프로토콜을 변경하려고 할 때 유지보수가 어려워지는 불편함이 있습니다. Kafka는 Producer 와 Consumer 간의 복잡한 데이터흐름들을 간결하게 나타냄으로써 문제를 해결했습니다.
+![12_kafka_overview.png](./images/12_kafka_overview.png)
+
+### Message = Event
+
+- Kafka에서 메시지는 이벤트(event) 를 의미하며, 이벤트는 비즈니스에서 발생한 '사실/사건'을 의미합니다.
+- Kafka에서 메시지는 Key, Value, Timestamp 와 같은 메타데이터로 구성되어있습니다.
+
+---
+
+### Broker
+
+- MSA 관점에서의 브로커는 **실행된 카프카 애플리케이션 서버 1대** 를 의미합니다.
+- 보통 하나의 클러스터당 3대 이상의 브로커로 구성하는 편입니다.
+
+- Kakfa 3.0이전 - 주키퍼 Coordinator 가 필요함.
+  - 주키퍼: 메타데이터(브로커아이디, 컨트롤러아이디) 저장.
+  - Controller: 각 브로커에게 담당파티션 할당 수행. 브로커 정상 동작 모니터링 관리. 누가 컨트롤러인지는 주키퍼에 저장.
+- Kafka 3.0이후 - 주키퍼없이 카프카만으로 활용됨
+
+---
+
+### Producer
+
+- 메시지를 발행(write)하여 **Broker에게 전송하는 역할을 하는 서비스 애플리케이션/시스템** 을 의미합니다.
+- Topic의 특정 파티션으로 메시지를 전송하여 실시간 데이터 스트리밍이나 로깅시스템에 활용됩니다.
+- Producer는 효율적인 데이터 전송과 높은 처리량을 달성하기 위해 다양한 설정을 제공합니다.
+
+---
+
+### Consumer 와 Consumer Group
+
+> Consumer
+
+- 메시지를 구독하는 역할을 담당하는 클라이언트 입니다.
+- **Broker로부터 특정 Topic의 파티션에서 메시지를 읽어와서** 애플리케이션에 필요한 처리를 수행합니다.
+
+> Consumer Group
+
+- Consumer 들을 묶는 논리적인 그룹단위 입니다.
+- Consumer Group 내 Consumer 가 장애가 생겨도 다른 Consumer들이 데이터를 읽어올 수 있습니다.
+
+![12_partition_greater_than_consumer_groups.png](./images/12_partition_greater_than_consumer_groups.png)
+
+- Consumer Group 내 Consumer 가 Partition의 숫자보다 많으면 비활성화되는 Consumer 가 발생할 수 있습니다. (`Partition 개수 >= Consumer Group 개수`)
+- 각 Consumer 가 다른 파티션의 데이터를 독립적으로 처리할 수 있도록 합니다. 이는 전체 시스템의 병렬처리 능력과 효율성을 향상 시켜줍니다.
+
+---
+
+### Topic / Partition / Offset
+
+**Topic**
+
+- Kafka에서 **특정한 데이터스트림이 들어갈 수 있는 공간** 을 의미합니다. 파일시스템의 폴더와 같은 역할을 합니다.
+- 하나의 Topic에는 여러개의 Partition으로 구성하므로, 최소 1개의 Partition이 있어야합니다.
+- Topic은 이름에 의해 구분됩니다.
+
+<br>
+
+**Particition**
+
+- 각 Partition은 서로 독립적입니다.
+
+<br>
+
+**Offset**
+
+- 각 파티션을 구성하는 메시지 데이터에 부여된 index 를 의미하며, 0부터 시작합니다.
+- Offset값은 파티션마다 다를 수 있습니다.
+- 순서는 속해있는 파티션에서만 보장이 됩니다.
+
+> Consumer가 데이터를 읽어올 때, Offset 처리 순서 설정
+
+1. `auto.offset.reset: earliest` : 가장 오래된 offset 레코드를 읽기 시작합니다.
+2. `auto.offset.reset: latest`: 가장 최신 offset 레코드를 읽기 시작합니다.
+
+> Offset 처리 방식
+
+1. `enable.auto.commit: true (default)` : 비명시적 offset commit (자동커밋)
+
+- partition으로부터 데이터를 가져온후에 특정 consumer가 종료되거나 rebalancing이 발생하게되면 데이터 유실 혹은 중복이슈가 발생할 수 있는 설정방법.
+
+2. `enable.auto.commit: false` : 명시적 offset commit (수동커밋)
+
+<br>
+
+## 1-2. Kafka 는 무슨목적으로 사용할까?
+
+![before_kafka.png](./images/12_before_kafka.png)
+복잡한 데이터 파이프라인은 배포와 장애대응에 어렵고, 데이터 프로토콜이 여러종류일경우 프로토콜을 변경하려고 할 때 유지보수가 어려워지는 불편함이 있습니다.
+
+![after_kafka.png](./images/12_after_kafka.png)
+Kafka는 Producer 와 Consumer 간의 복잡한 데이터흐름들을 간결하게 나타냄으로써 문제를 해결했습니다.
 
 Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consumer 간의 결합도를 낮춰줍니다. 다양한 서비스간에서 발생하는 이벤트들을 빠르고 효율적으로 처리해줍니다.
 
@@ -103,9 +192,13 @@ Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consume
 - 애플리케이션이 데이터를 처리하지 않고, **커널이 직접 디스크에서 네트워크 소켓으로 복사** 하는 기술을 의미합니다.
 - Kafka에서는 `sendFile()` 시스템콜을 호출하여 디스크(데이터 브로커)에 저장된 메시지를 중간에 사용자 공간에 가져오지않고 곧바로 소켓으로 바로 전송합니다. 이로인해 복사단계가 최소화되어 CPU 사용을 최소화 시켜줍니다.
 
+<br>
+
 3. **Page Cache**
 
 - OS 파일시스템의 캐시를 적극활용하여 디스크 I/O를 최소화하였습니다.
+
+<br>
 
 4. **Batch 처리 및 압축**
 
@@ -134,9 +227,9 @@ Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consume
 
 ### **Kafka가 왜 고가용성(high-availability) 일까?**
 
-> 👉 복제 + 자동 장애 복구 메커니즘
+> 👉 Partition 복제 + 자동 장애 복구 메커니즘
 
-- **Partition Replication (Topic Replication)** : 각 Partition은 Leader-Follower 구조로 여러개의 Broker에 복제되어 저장되어있습니다.
+- **Partition Replication (Topic Replication)**
 
 - **ISR (In-Sync-Replicas)**
 
@@ -150,88 +243,11 @@ Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consume
 
 <br>
 
-## 1-2. Kafka 핵심 구성요소 용어 정리
-
-![12_kafka_overview.png](./images/12_kafka_overview.png)
-
-### Message = Event
-
-- Kafka에서 메시지는 이벤트(event) 를 의미하며, 이벤트는 비즈니스에서 발생한 '사실/사건'을 의미합니다.
-- Kafka에서 메시지는 Key, Value, Timestamp 와 같은 메타데이터로 구성되어있습니다.
-
-### Broker
-
-- MSA 관점에서의 브로커는 **실행된 카프카 애플리케이션 서버 1대** 를 의미합니다.
-- 보통 하나의 클러스터당 3대 이상의 브로커로 구성하는 편입니다.
-
-- Kakfa 3.0이전 - 주키퍼 Coordinator 가 필요함.
-  - 주키퍼: 메타데이터(브로커아이디, 컨트롤러아이디) 저장.
-  - Controller: 각 브로커에게 담당파티션 할당 수행. 브로커 정상 동작 모니터링 관리. 누가 컨트롤러인지는 주키퍼에 저장.
-- Kafka 3.0이후 - 주키퍼없이 카프카만으로 활용됨
-
-### Producer
-
-- 메시지를 발행(write)하여 **Broker에게 전송하는 역할을 하는 서비스 애플리케이션/시스템** 을 의미합니다.
-- Topic의 특정 파티션으로 메시지를 전송하여 실시간 데이터 스트리밍이나 로깅시스템에 활용됩니다.
-- Producer는 효율적인 데이터 전송과 높은 처리량을 달성하기 위해 다양한 설정을 제공합니다.
-
-### Consumer 와 Consumer Group
-
-> Consumer
-
-- 메시지를 구독하는 역할을 담당하는
-- 브로커로부터 토픽의 특정파티션으로 Consumer는 Subscribe 역할을 담당하는 클라이언트입니다.
-- Broker로부터 특정 Topic의 파티션에서 메시지를 가져와서 애플리케이션에 필요한 처리를 수행합니다.
-  Broker에 저장된 메시지를 가져오는 역할을 합니다.
-  데이터를 가져간다.
-
-브로커에서 적재된 메시지를 읽어오는(구독) 서비스
-
-> Consumer Group
-
-개별 Consumer Client를 묶는 논리적인 그룹단위 입니다.
-모든 Consumer는 하나의 Consumer Group에 속해야 합니다.
-
-### Topic / Partition / Offset
-
-**Topic**
-
-- Kafka에서 특정한 데이터스트림이 들어갈 수 있는 공간을 의미합니다. 파일시스템의 폴더와 같은 역할을 합니다.
-- 하나의 Topic에는 여러개의 Partition으로 구성하므로, 최소 1개의 Partition이 있어야합니다.
-- Topic은 이름에 의해 구분됩니다.
-
-<br>
-
-**Particition**
-
-- 각 Partition은 서로 독립적입니다.
-
-<br>
-
-**Offset**
-
-- 각 파티션을 구성하는 메시지 데이터에 부여된 index 를 의미하며, 0부터 시작합니다.
-- Offset값은 파티션마다 다를 수 있습니다.
-- 순서는 속해있는 파티션에서만 보장이 됩니다.
-
-> Consumer가 데이터를 읽어올 때, Offset 처리 순서 설정
-
-1. `auto.offset.reset: earliest` : 가장 오래된 offset 레코드를 읽기 시작합니다.
-2. `auto.offset.reset: latest`: 가장 최신 offset 레코드를 읽기 시작합니다.
-
-> Offset 처리 방식
-
-1. `enable.auto.commit: true (default)` : 비명시적 offset commit (자동커밋)
-
-- partition으로부터 데이터를 가져온후에 특정 consumer가 종료되거나 rebalancing이 발생하게되면 데이터 유실 혹은 중복이슈가 발생할 수 있는 설정방법.
-
-2. `enable.auto.commit: false` : 명시적 offset commit (수동커밋)
-
 ---
 
 ## 1-3. Redis Pub/Sub vs RabbitMQ vs Kafka 메시징큐 비교하기
 
-### Redis Pub/Sub
+![12_rabbitmq_vs_kafka.gif](./images/12_rabbitmq_vs_kafka.gif)
 
 ### RabbitMQ
 
@@ -239,11 +255,9 @@ RabbitMQ는 AMQP(Advanced Message Queuing Protocol)을 구현한 오픈소스 �
 
 ### Kafka
 
-## 1-5. Kafka의 특징
-
 ---
 
-## 1-6. Kafka 활용중 발생하는 에러케이스에 대한 해결전략
+## 1-4. Kafka 활용중 발생하는 에러케이스에 대한 해결전략
 
 ### Kafka에서 토픽을 Consume 실패에 대한 해결전략 : DLT(Dead Letter Topic)
 
@@ -255,7 +269,9 @@ RabbitMQ는 AMQP(Advanced Message Queuing Protocol)을 구현한 오픈소스 �
 
 ### Kafka가 메시지 유실 처리하지 않게 하려면 어떻게 해야할까?
 
-## 1-7. 데이터 멱등성 처리 전략 - idempotent Consumer
+---
+
+## 1-5. 데이터 멱등성 처리 전략 - idempotent Consumer
 
 ---
 
@@ -305,5 +321,6 @@ Apache Kafka에 대한 개념을 학습하고, 콘서트시나리오에서 EDA(E
 - [Microservice Architecture - Handling duplicate messages using the Idempotent consumer pattern](https://microservices.io/post/microservices/patterns/2020/10/16/idempotent-consumer.html)
 - [Kafka에서 파티션 증가 없이 동시 처리량을 늘리는 방법 - Parallel Consumer](https://d2.naver.com/helloworld/7181840)
 - [우아한 기술블로그 - 우리팀은 카프카를 어떻게 사용하고 있을까](https://techblog.woowahan.com/17386/)
+- [Kafka 메시지 전송보장 방식 알아보기(At Most Once, At Least Once, Exactly Once)](https://curiousjinan.tistory.com/entry/kafka-message-delivery-guarantees)
 </div>
 </details>
