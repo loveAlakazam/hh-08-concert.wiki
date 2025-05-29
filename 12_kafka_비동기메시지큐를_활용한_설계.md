@@ -304,7 +304,7 @@ Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consume
 
 ---
 
-## 1-3. RabbitMQ vs Kafka 메시징큐 비교하기
+## 1-3. RabbitMQ vs Kafka 비교하기
 
 ![12_rabbitmq_vs_kafka.gif](./images/12_rabbitmq_vs_kafka.gif)
 
@@ -357,7 +357,24 @@ Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic�
 
 ## 1-4. Kafka 활용중 발생하는 에러케이스에 대한 해결전략
 
-### (Case 1) Kafka에서 토픽 Consume 실패에 대한 해결전략 : [DLT (Dead Letter Topic)](https://www.baeldung.com/kafka-spring-dead-letter-queue)
+### (Case 1) Kafka에서 Consumer가 메시지 처리를 하지 못할 경우 해결방안 - [DLT (Dead Letter Topic)](https://www.baeldung.com/kafka-spring-dead-letter-queue)
+
+DLT(Dead Letter Topic) 은 Kafka의 Consumer에서 메시지 처리중에 실패가 발생했을 때, 실패한 메시지를 Topic이 아닌 사후처리용 Topic에 보내는 전략입니다. 실패가 발생하게되면 메시지를 버리지 않고, 나중에 따로 분석하거나 재처리할 수 있도록 별도의 공간에 보관하는 방식입니다.
+
+> DLT를 사용하는 이유
+
+- 문제 메시지 격리 & 애플리케이션 중단 방지
+- 재처리 가능
+- 문제 원인 제공하여 디버깅/분석
+- 장애격리
+
+> DLT 에 담을 수 있는 정보
+
+- 에러메시지
+- 예외 Stack Trace
+- Original Topic 이름
+- Consumer Group ID
+- Offset 정보
 
 <br>
 
