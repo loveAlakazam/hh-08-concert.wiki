@@ -43,11 +43,6 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 - MSA 관점에서의 브로커는 **실행된 카프카 애플리케이션 서버 1대** 를 의미합니다.
 - 보통 하나의 클러스터당 3대 이상의 브로커로 구성하는 편입니다.
 
-- Kakfa 3.0이전 - 주키퍼 Coordinator 가 필요함.
-  - 주키퍼: 메타데이터(브로커아이디, 컨트롤러아이디) 저장.
-  - Controller: 각 브로커에게 담당파티션 할당 수행. 브로커 정상 동작 모니터링 관리. 누가 컨트롤러인지는 주키퍼에 저장.
-- Kafka 3.0이후 - 주키퍼없이 카프카만으로 활용됨
-
 ---
 
 ### Producer
@@ -67,7 +62,18 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 - **Broker로부터 특정 Topic의 파티션에서 메시지를 읽어와서** 애플리케이션에 필요한 처리를 수행합니다.
 - Consumer의 역할은 Topic의 Partition으로부터 데이터를 Polling 합니다.
 - Partition의 Offset 위치를 commit하여 기록합니다.
+- Consumer가 Message를 읽어와도 Partition안에 있는 데이터들은 삭제되지 않고 Partition에 그대로 남습니다.
+
+- Consumer Group 내 Consumer 한개에 장애가 생겨도 다른 Consumer들은 할당된 Partition으로 부터 데이터를 읽어올 수 있습니다.
+
+- 각 Consumer 가 다른 파티션의 데이터를 독립적으로 처리할 수 있도록 합니다. 이는 전체 시스템의 병렬처리 능력과 효율성을 향상 시켜줍니다.
+
+- Consumer가 실행이 중지되었을 가정할 때, 재실행하면 중지되었던 시점을 기억하여 시작위치부터 다시 복구하여 데이터처리가 가능해집니다.
+
+<br>
+
 - Consumer는 Topic의 Partition의 개수만큼 할당이 가능합니다.
+  - 하나의 파티션은 특정 Consumer Group 안에서 반드시 1개의 Consumer에게 할당되어야합니다.
 
 ![12_consumer_group_1.png](./images/12_consumer_group1.png)
 ![12_consumer_group_2.png](./images/12_consumer_group2.png)
@@ -78,17 +84,7 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 
 ![12_consumer_group_3.png](./images/12_consumer_group3.png)
 
-<br>
-
-- Consumer가 Message를 읽어와도 Partition안에 있는 데이터들은 삭제되지 않고 Partition에 그대로 남습니다.
-
-- Consumer Group 내 Consumer 한개에 장애가 생겨도 다른 Consumer들은 할당된 Partition으로 부터 데이터를 읽어올 수 있습니다.
-
-- 각 Consumer 가 다른 파티션의 데이터를 독립적으로 처리할 수 있도록 합니다. 이는 전체 시스템의 병렬처리 능력과 효율성을 향상 시켜줍니다.
-
-- Consumer가 실행이 중지되었을 가정할 때, 재실행하면 중지되었던 시점을 기억하여 시작위치부터 다시 복구하여 데이터처리가 가능해집니다.
-
-<br>
+<br><br>
 
 > Consumer Group
 
@@ -100,6 +96,15 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
   - 아래 그림으로 예를들면, Consumer Group1과 Consumer Group2 는 서로 영향을 미치지 않습니다.
 
 ![12_consumer_group_4.png](./images/12_consumer_group4.png)
+
+<br>
+
+> **리밸런싱 (Rebalancing)**
+
+- Consumer Group에 멤버 추가/제거 할때
+- Broker 또는 Partition에서 장애가 발생할때
+- Topic의 파티션개수가 변경될 때
+- Topic에 특정 Partition 에 대한 새로운 Consumer Group이 생성될 때
 
 ---
 
@@ -141,7 +146,7 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 
 <br>
 
-> Offset 처리 방식
+> Offset Commit 처리 방식
 
 1. `enable.auto.commit: true (default)` : 비명시적 offset commit (자동커밋)
 
@@ -149,7 +154,7 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 
 2. `enable.auto.commit: false` : 명시적 offset commit (수동커밋)
 
-<br>
+<br><br>
 
 ## 1-2. Kafka 는 무슨목적으로 사용할까?
 
@@ -228,18 +233,18 @@ Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consume
 
 > 👉 Partition 복제 + 자동 장애 복구 메커니즘
 
-- **Partition Replication (Topic Replication)**
-
-  - Broker 개수에 따라서 Replication 개수가 제한됩니다.
-  - 원본파티션은 Leader Partition 이고, 복제본 파티션은 Follower Partition 으로 정의합니다.
-  - 그림의 예시로 들면 Broker가 3대면 replication이 3개 이므로, 파티션 partition#1 의 Leader Partition은 Broker1이 갖고있습니다. 2개로 구성합니다.
-  - ISR(In-Sync-Replica) 는 Leader Partition과 Follower Partition 들의 합을 의미합니다.
+**Partition Replication (Topic Replication)**
 
 ![12_partition_replication.png](./images/12_partition_replication.png)
 
-- **ISR (In-Sync-Replicas)**
+- Broker 개수에 따라서 Replication 개수가 제한됩니다.
+- 원본파티션은 Leader Partition 이고, 복제본 파티션은 Follower Partition 으로 정의합니다.
+- 그림의 예시로 들면 Broker가 3대면 replication이 3개 이므로, 파티션 partition#1 의 Leader Partition은 Broker1이 갖고있습니다. 2개로 구성합니다.
+- Replication 개수가 많아지면 Broker의 리소스 사용량이 늘어날 수 있기때문에, Kafka에 들어오는 데이터와 저장시간 설정을해서 replication 개수를 정하는 편입니다. 대개 Broker가 3대 이상일때 Broker 개수와 동일한 replication = 3 을 권장하는 편입니다.
 
-- **리밸런싱 (Rebalancing)**
+**ISR (In-Sync-Replicas)**
+
+- ISR(In-Sync-Replica) 는 Leader Partition과 Follower Partition 들의 합을 의미합니다.
 
 <br>
 
@@ -284,15 +289,13 @@ Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic�
 
 <br>
 
-|      항목       |                                RabbitMQ                                 |                Kafka                |
-| :-------------: | :---------------------------------------------------------------------: | :---------------------------------: |
-| **메시징 모델** | AMQP(Advanced Message Queuing Protocol)를 구현한 오픈소스 메시지 브로커 |       이벤트 스트리밍 플랫폼        |
-|  **전송 방식**  |                메시지를 Consumer에게 PUSH 하는 PUSH 모델                | Consumer가 직접 Pull 하는 PULL 모델 |
-| **메시지 저장** |                            소비후 삭제(POP)                             |         디스크에 지속 저장          |
-|  **처리 순서**  |                              큐 단위 FIFO                               |          파티션 단위 FIFO           |
-| **성능/처리량** |                          낮은 지연과 빠른 응답                          |      높은 확장성과 대용량처리       |
-
----
+|      항목       | RabbitMQ                                                                | Kafka                               |
+| :-------------: | :---------------------------------------------------------------------- | :---------------------------------- |
+| **메시징 모델** | AMQP(Advanced Message Queuing Protocol)를 구현한 오픈소스 메시지 브로커 | 이벤트 스트리밍 플랫폼              |
+|  **전송 방식**  | 메시지를 Consumer에게 PUSH 하는 PUSH 모델                               | Consumer가 직접 Pull 하는 PULL 모델 |
+| **메시지 저장** | 소비후 삭제(POP)                                                        | 디스크에 지속 저장                  |
+|  **처리 순서**  | 큐 단위 FIFO                                                            | 파티션 단위 FIFO                    |
+| **성능/처리량** | 낮은 지연과 빠른 응답                                                   | 높은 확장성과 대용량처리            |
 
 ## 1-4. Kafka 활용중 발생하는 에러케이스에 대한 해결전략
 
@@ -300,13 +303,19 @@ Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic�
 
 ### Kafka에서 토픽을 Publish 실패에 대한 해결전략: Retry(재시도)
 
-### Kafka에서 전략: Transaction Outbox Pattern 전략
+### Kafka에서의 메시지 전달 보장 방식 - 메시지 중복전달/유실 방지를 위해서라면 어떻게 해야할까?
 
-### Kafka가 메시지 중복 처리하지 않게하려면 어떻게 해야할까?
+'메시지 전달 보장방식' 은 어떤 메시지가 몇번 전달됐는지를 보장하는 방식입니다. 애플리케이션이 데이터를 처리하거나 주고받을 때 '중복처리'나 '데이터 유실'을 어떻게 다루는지에 대해 결정해줍니다. Kafka에서는 '메시지 전달 보장방식'이 총 3가지가 있습니다.
 
-### Kafka가 메시지 유실 처리하지 않게 하려면 어떻게 해야할까?
+|     메시지 전달 보장 방식      | 설명                                                                                                                   |
+| :----------------------------: | :--------------------------------------------------------------------------------------------------------------------- |
+|  **At Most Once** (최대 한번)  | 딱 한번만 메시지를 전달합니다. **중복은 발생하지 않지만, 메시지가 유실될 수 있습니다.**                                |
+| **At Least Once** (최소 한번)  | 최소 한번 이상 메시지를 전달합니다. 메시지 유실은 없지만, **메시지의 중복전달**(두번 이상 전달) 이 발생할 수 있습니다. |
+| **Exactly Once** (정확히 한번) | 메시지가 정확히 딱 한번만 전달되도록 보장합니다. **메시지의 중복전달도 없고, 유실도 없습니다.** 다만, 성능이 느립니다. |
 
----
+<br>
+
+### Transaction Outbox Pattern 전략
 
 ## 1-5. 데이터 멱등성 처리 전략 - idempotent Consumer
 
