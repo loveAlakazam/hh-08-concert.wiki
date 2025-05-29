@@ -1,44 +1,5 @@
 # 1. Kafka 기초 학습 및 활용
 
-Kafka 는 메시지큐 중 하나입니다. 그렇다면 비동기 메시지큐가 무엇이고, Kafka는 무엇이고 어떻게 활용되는지 알아봅시다.
-
-### **Message Queue**
-
-![12_message_queue.png](./images/12_message_queue.png)
-
-Message Queue는 서로다른 시스템간에 비동기적으로 메시지를 전달하기위한 중간 저장소(버퍼)를 의미합니다.
-
-> Message Queue 의 특징
-
-1. **일대일 메시지 전달** (Point-To-Point)
-2. **비동기 처리**
-3. **비결합성** (Decoupling)
-4. **순서보장**
-5. **확장성**
-6. **재시도 및 오류처리**
-
-<br>
-
----
-
-### **Pub/Sub Pattern**
-
-![12_pubsub_pattern.png](./images/12_pubsub_pattern.png)
-
-Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic에 발행하고, 구독자(Subscriber)가 관심있는 주제를 구독하여 메시지를 받는 비동기 이벤트 메시징 모델입니다. 메시지큐와 달리 1개의 메시지를 여러 구독자에게 전달할 수 있습니다.
-
-> Pub/Sub 패턴 특징
-
-1. **발행자와 구독자의 분리** (Decoupling)
-2. **확장성**
-3. **비동기 처리**
-4. **특정 Topic 기준으로 전달**
-5. **브로드캐스팅**
-
-<br>
-
----
-
 ### **Apache Kafka**
 
 공식문서에서는 Kafka를 이벤트 스트리밍 플랫폼 으로 정의합니다.
@@ -221,6 +182,7 @@ Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consume
 - **데이터가 항상 끝에 추가(append)되기만 하는 로그파일 구조** 입니다. 삭제나 중간 수정없이 **오직 순서대로 쓰기** 만 하는 구조를 의미합니다.
 - Kafka는 Partition 단위로 로그파일을 유지하며, Producer가 전송한 메시지를 로그파일의 맨끝에 순차적으로 저장합니다.
 - 메시지를 디스크에 순차적으로 기록하여 랜덤I/O가 없습니다. Random I/O(direct access)는 하드디스크의 드라이브의 플래터(원판)을 돌려서 읽어야할 데이터가 저장된 위치로 디스크 헤더를 이동시킨다음 다음데이터를 읽는 것을 의미합니다.
+- Java Util의 ArrayList, ByteBuffer, FileChannel 등은 연속적인 메모리 배열 기반구조로 가지므로 데이터를 계속 추가하는 구조로 되어있습니다. 반면에, LinkedList의 경우에는 메모리가 불연속적이고 파편화되어있습니다. 따라서 ArrayList 와 Append-Only Log 의 동작방식이 매우 유사합니다.
 
 <br>
 
@@ -268,29 +230,67 @@ Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consume
 
 - **Partition Replication (Topic Replication)**
 
+  - Broker 개수에 따라서 Replication 개수가 제한됩니다.
+  - 원본파티션은 Leader Partition 이고, 복제본 파티션은 Follower Partition 으로 정의합니다.
+  - 그림의 예시로 들면 Broker가 3대면 replication이 3개 이므로, 파티션 partition#1 의 Leader Partition은 Broker1이 갖고있습니다. 2개로 구성합니다.
+  - ISR(In-Sync-Replica) 는 Leader Partition과 Follower Partition 들의 합을 의미합니다.
+
+![12_partition_replication.png](./images/12_partition_replication.png)
+
 - **ISR (In-Sync-Replicas)**
 
-<br>
-
----
-
-### **Kafka는 왜 지연이 낮을까?**
-
-> 👉 Pull 기반 소비
+- **리밸런싱 (Rebalancing)**
 
 <br>
 
 ---
 
-## 1-3. Redis Pub/Sub vs RabbitMQ vs Kafka 메시징큐 비교하기
+## 1-3. RabbitMQ vs Kafka 메시징큐 비교하기
 
 ![12_rabbitmq_vs_kafka.gif](./images/12_rabbitmq_vs_kafka.gif)
 
-### RabbitMQ
+### **Message Queue**
 
-RabbitMQ는 AMQP(Advanced Message Queuing Protocol)을 구현한 오픈소스 메시지 브로커입니다.
+![12_message_queue.png](./images/12_message_queue.png)
 
-### Kafka
+Message Queue는 서로다른 시스템간에 비동기적으로 메시지를 전달하기위한 중간 저장소(버퍼)를 의미합니다.
+
+> Message Queue 의 특징
+
+1. **일대일 메시지 전달** (Point-To-Point)
+2. **비동기 처리**
+3. **비결합성** (Decoupling)
+4. **순서보장**
+5. **확장성**
+6. **재시도 및 오류처리**
+
+<br>
+
+---
+
+### **Pub/Sub Pattern**
+
+![12_pubsub_pattern.png](./images/12_pubsub_pattern.png)
+
+Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic에 발행하고, 구독자(Subscriber)가 관심있는 주제를 구독하여 메시지를 받는 비동기 이벤트 메시징 모델입니다. 메시지큐와 달리 1개의 메시지를 여러 구독자에게 전달할 수 있습니다.
+
+> Pub/Sub 패턴 특징
+
+1. **발행자와 구독자의 분리** (Decoupling)
+2. **확장성**
+3. **비동기 처리**
+4. **특정 Topic 기준으로 전달**
+5. **브로드캐스팅**
+
+<br>
+
+|      항목       |                                RabbitMQ                                 |                Kafka                |
+| :-------------: | :---------------------------------------------------------------------: | :---------------------------------: |
+| **메시징 모델** | AMQP(Advanced Message Queuing Protocol)를 구현한 오픈소스 메시지 브로커 |       이벤트 스트리밍 플랫폼        |
+|  **전송 방식**  |                메시지를 Consumer에게 PUSH 하는 PUSH 모델                | Consumer가 직접 Pull 하는 PULL 모델 |
+| **메시지 저장** |                            소비후 삭제(POP)                             |         디스크에 지속 저장          |
+|  **처리 순서**  |                              큐 단위 FIFO                               |          파티션 단위 FIFO           |
+| **성능/처리량** |                          낮은 지연과 빠른 응답                          |      높은 확장성과 대용량처리       |
 
 ---
 
@@ -344,9 +344,8 @@ Apache Kafka에 대한 개념을 학습하고, 콘서트시나리오에서 EDA(E
 
 ---
 
-<details>
-<summary>참고 및 Kafka 활용자료</summary>
-<div markdown="1">
+> 참고자료
+
 - [Apache kafka intro](https://kafka.apache.org/intro)
 - [DEVOCEAN - Consumer 내부동작 원리와 구현](https://devocean.sk.com/community/detail.do?ID=165478&boardType=DEVOCEAN_STUDY&page=1)
 - [Spring Docs - DLT Processing](https://docs.spring.io/spring-cloud-stream-binder-kafka/docs/current/reference/html/dlq.html#kafka-dlq-processing)
@@ -359,5 +358,3 @@ Apache Kafka에 대한 개념을 학습하고, 콘서트시나리오에서 EDA(E
 - [Kafka에서 파티션 증가 없이 동시 처리량을 늘리는 방법 - Parallel Consumer](https://d2.naver.com/helloworld/7181840)
 - [우아한 기술블로그 - 우리팀은 카프카를 어떻게 사용하고 있을까](https://techblog.woowahan.com/17386/)
 - [Kafka 메시지 전송보장 방식 알아보기(At Most Once, At Least Once, Exactly Once)](https://curiousjinan.tistory.com/entry/kafka-message-delivery-guarantees)
-</div>
-</details>
