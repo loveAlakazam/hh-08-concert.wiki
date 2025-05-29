@@ -80,7 +80,8 @@ Kafka는 단순한 메시지 브로커를 넘어서 신뢰성있게 데이터를
 
 <br>
 
-- Consumer Group 내 Consumer 가 Partition의 숫자보다 많으면 비활성화되는 Consumer 가 발생할 수 있습니다. (`Partition 개수 >= Consumer Group 개수`)
+- Consumer Group 내 Consumer 가 Partition의 숫자보다 많으면 비활성화되는 Consumer 가 발생할 수 있습니다.
+  - (`Partition 개수 >= Consumer Group 개수`)
 
 ![12_consumer_group_3.png](./images/12_consumer_group3.png)
 
@@ -344,7 +345,7 @@ Pub/Sub(Publish-Subscribe) 패턴은 발행자(Publisher)가 메시지를 Topic�
 
 ## 1-4. Kafka 활용중 발생하는 에러케이스에 대한 해결전략
 
-### (Case 1) Kafka에서 토픽을 Consume 실패에 대한 해결전략 : DLT (Dead Letter Topic)
+### (Case 1) Kafka에서 토픽 Consume 실패에 대한 해결전략 : DLT (Dead Letter Topic)
 
 <br>
 
