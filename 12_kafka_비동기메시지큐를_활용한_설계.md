@@ -113,7 +113,9 @@ Kafka에서 리밸런싱은 다음과 같은 상황에서 Consumer와 Partition�
 ```
 
 Partition이 다른 Consumer로 다시 할당되고, Consumer는 기존 Offset을 기준으로 메시지 소비를 이어갑니다.
-다만, 리밸런싱 중에는 짧은 downtime으로 잠시동안 메시지를 소비하지 못할 수 있습니다. Kafka는 `Sticky Assignor`, `Incremental Rebalance`, `Session Timeout 설정` 으로 리밸런싱의 부작용을 줄이는 기능을 제공하고 있습니다.
+다만, 리밸런싱 중에는 짧은 downtime으로 잠시동안 메시지를 소비하지 못할 수 있습니다.
+
+Kafka는 `Sticky Assignor`, `Incremental Rebalance`, `Session Timeout 설정` 으로 리밸런싱의 부작용을 줄이는 기능을 제공하고 있습니다.
 
 ---
 
@@ -144,13 +146,19 @@ Partition이 다른 Consumer로 다시 할당되고, Consumer는 기존 Offset�
 - Offset값은 Parition 마다 다를 수 있습니다.
 - 새로운 Consumer Group을 추가하면, 할당된 Partition 의 초기 Offset이 0으로 초기화합니다.
 
+<br>
+
 > Consumer가 데이터를 읽어올 때, Offset 처리 순서 설정
 
-1. `auto.offset.reset: earliest` : 가장 오래된 메시지 부터 먼저 읽기시작합니다. 아래 그림 예로는 Offset 값이 낮은 메시지부터 순차적으로 읽습니다. 밑의 그림의 예로들면 Offset이 0 -> 1 -> 2 순으로 메시지를 읽습니다.
+1. `auto.offset.reset: earliest` : 가장 오래된 메시지 부터 먼저 읽기시작합니다.
+
+아래 그림 예로는 Offset 값이 낮은 메시지부터 순차적으로 읽습니다. 밑의 그림의 예로들면 Offset이 0 -> 1 -> 2 순으로 메시지를 읽습니다.
 
 ![12_offset_earliest.png](./images/12_offset_earliest.png)
 
-2. `auto.offset.reset: latest`: Patition 안에 이미 들어있는 메시지들은 읽지않고, 이후에 들어온 새로운 메시지를 먼저 읽습니다. 밑의 그림으로 예를 들면 Partition에 들어있는 Offset이 0,1,2 인 메시지들은 읽지않고, Producer에서 새로 발행한 메시지 3 -> 4 순으로 메시지를 읽습니다.
+2. `auto.offset.reset: latest`: Patition 안에 이미 들어있는 메시지들은 읽지않고, 이후에 들어온 새로운 메시지를 먼저 읽습니다.
+
+아래 그림으로 예를 들면 Partition에 들어있는 Offset이 0,1,2 인 메시지들은 읽지않고, Producer에서 새로 발행한 신규 메시지 3 -> 4 순으로 메시지를 읽습니다.
 
 ![12_offset_latest.png](./images/12_offset_latest.png)
 
@@ -182,10 +190,14 @@ Offset 자동커밋 처리는 Consumer가 메시지를 어디까지 읽었는지
 ![before_kafka.png](./images/12_before_kafka.png)
 복잡한 데이터 파이프라인은 배포와 장애대응에 어렵고, 데이터 프로토콜이 여러종류일경우 프로토콜을 변경하려고 할 때 유지보수가 어려워지는 불편함이 있습니다.
 
+<br>
+
 ![after_kafka.png](./images/12_after_kafka.png)
 Kafka는 Producer 와 Consumer 간의 복잡한 데이터흐름들을 간결하게 나타냄으로써 문제를 해결했습니다.
 
-Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consumer 간의 결합도를 낮춰줍니다. 다양한 서비스간에서 발생하는 이벤트들을 빠르고 효율적으로 처리해줍니다.
+Pub/Sub 모델의 메시지큐 형태를 갖추기때문에 Producer 와 Consumer 간의 결합도를 낮춰줍니다.
+
+다양한 서비스간에서 발생하는 이벤트들을 빠르고 효율적으로 처리해줍니다.
 
 <br>
 
