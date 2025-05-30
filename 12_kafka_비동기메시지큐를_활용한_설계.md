@@ -456,29 +456,466 @@ DLT(Dead Letter Topic) 은 Kafka의 Consumer에서 메시지 처리중에 실패
 
 ### 기존 프로세스 구조
 
+![11_paymentSucceed_event_2.png](./images/11_paymentSucceed_event_2.png)
+
 ### 기존 프로세스에서 예상가능한 문제점과 한계
+
+1. 이벤트 손실 문제
+
+- 애플리케이션 장애시 메모리 기반 이벤트(SpringApplicationEvent) 유실
+- 트랜잭션 커밋후 이벤트 발행전 시스템 다운
+
+2. 중복처리 문제
+
+- 네트워크 장애로 인한 이벤트 재전송
+- 같은 이벤트를 여러번 처리로 인한 데이터 중복
+
+3. 순서보장 문제
+
+- 동일 사용자의 여러 이벤트가 순서대로 처리되지 않는 문제 발생
+
+4. 부분실패 문제
+
+- 일부 이벤트 리스너만 실패하여 데이터 불일치 발생
+
+5. 장애전파 문제
+
+- 하나의 서비스 장애가 전체 시스템에 영향
+
+6. 확장성 문제
+
+- 특정 이벤트 처리량 증가와 병목 발생
+- 동기적 처리로 인한 성능 저하
+
+7. 모니터링 실패 문제
+
+- 분산된 이벤트 처리 상태 추적이 어려움.
+- 어느단계에서 실패했는지 디버깅이 어려움.
+
+8. 스키마 진화 문제
+
+- 이벤트 구조 변경시 호환성 문제 발생
+- 새로운 필드 추가나 변경이 기존 컨슈머에 영향
 
 ## 2-2. 해결방안
 
-### 원인 분석
+### Kafka에서의 문제 해결방안
 
-> 1. 병렬성 처리 전략
+1. 이벤트 손실 문제
 
-> 2. 순차성 처리 전략
+- SpringApplicationEvent와 Kafka의 비교
 
-> 3. 중복처리 방지 전략
+  |     항목     | SpringApplicationEvent |        Kafka        |
+  | :----------: | :--------------------: | :-----------------: |
+  | **저장위치** |       JVM 메모리       |  디스크(영구저장)   |
+  | **장애복구** |   불가능(이벤트소실)   |  가능(복제본존재)   |
+  |  **확장성**  |     단일인스턴스만     | 멀티 인스턴스 가능  |
+  | **순서보장** |         어려움         | Partition 기반 보장 |
+  |  **재처리**  |         불가능         | Offset 기반 재처리  |
+  | **모니터링** |         제한적         |    풍부한 메트릭    |
+
+- Kafka Transactions: Producer와 Consumer를 하나의 트랜잭션으로 묶어서 Exactly Once 처리보장
+- Replication: 여러 Broker에 데이터 복제로 장애시에도 데이터 보존
+- Persistent Storage: 디스크기반 저장으로 메모리기반 이벤트 시스템의 휘발성 문제 해결
+- Producer Acknowledgment: `acks=all` 설정으로 모든 replica가 받을 때까지 확인
+
+2. 중복처리 문제
+
+- Idempotent Producer: 중복메시지 발행 방지
+- Consumer Offset Management: 수동커밋으로 처리완료후에만 오프셋 커밋
+- Transactional Consumer: 트랜잭션 기반으로 consume-transform-produce 패턴에서 중복방지
+
+3. 순서보장 문제
+
+- Partition Key: 동일한 키를 가진 메서드들은 같은 파티션으로 보내져서 순서 보장.
+- Single Partition Ordering: 파티션내에서는 메시지 순서가 보장됨.
+- Consumer Concurrency Control: 파티션별로 단일 컨슈머 스레드 할당으로 순차처리
+
+4. 부분실패 문제
+
+- Multiple Consumer Groups: 각 서비스마다 독립적인 컨슈머 그룹으로 격리된 처리
+- Dead Letter Topic(DLT): 처리 실패한 메시지를 별도 토픽으로 라우팅하여 후속처리
+
+5. 장애전파 문제
+
+- Consumer Group Independence: 각 컨슈머 그룹이 독립적으로 동작하여 장애 격리
+- Automatic Retry: 컨슈머 레벨에서 자동 재시도 메커니즘
+- Circuit Breaker Pattern: Kafka Connect의 에러핸들링으로 회로 차단기 패턴 구현
 
 ### Kafka 를 도입하여 콘서트시나리오 개선 설계안
 
-### Producer, Partition, Consumer 수에 따른 카프카의 데이터 흐름 파악
+> 플로우 차트
 
-### 성능 개선 지표
+```mermaid
+graph TB
+    subgraph "API Layer"
+        A[사용자 결제 요청]
+        B[Payment Controller]
+    end
+
+    subgraph "Core Domain"
+        C[Payment Service]
+        D[임시 결제 생성]
+    end
+
+    subgraph "Saga Orchestrator"
+        E[Payment Saga Orchestrator]
+        F[Saga State Management]
+    end
+
+    subgraph "Kafka Topics"
+        G[Request Topics]
+        H[Response Topics]
+        I[Completion Topics]
+        J[Compensation Topics]
+    end
+
+    subgraph "Domain Services"
+        K[Point Service]
+        L[Concert Service]
+        M[Notification Service]
+        N[Compensation Handler]
+    end
+
+    %% Main Flow - Simplified
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+
+    %% Saga to Kafka
+    E --> G
+
+    %% Kafka to Services
+    G --> K
+    G --> L
+
+    %% Services Response
+    K --> H
+    L --> H
+
+    %% Response to Saga
+    H --> E
+
+    %% Completion Flow
+    E --> I
+    I --> M
+
+    %% Failure Flow
+    E -.-> J
+    J -.-> N
+
+    %% State Management
+    E <--> F
+
+    %% Styling
+    classDef api fill:#e3f2fd
+    classDef core fill:#f3e5f5
+    classDef saga fill:#ffebee
+    classDef kafka fill:#fff3e0
+    classDef service fill:#e8f5e8
+
+    class A,B api
+    class C,D core
+    class E,F saga
+    class G,H,I,J kafka
+    class K,L,M,N service
+```
+
+> 성공 플로우
+
+![12_arch_success.png](./images/12_arch_success.png)
+
+```mermaid
+sequenceDiagram
+    participant User as 🧑‍💼 사용자
+    participant Payment as 💳 Payment Service
+    participant Saga as 🎭 Saga Orchestrator
+    participant Kafka as 📨 Kafka Topics
+    participant Point as 💰 Point Service
+    participant Concert as 🎵 Concert Service
+    participant Notification as 📱 Notification Service
+
+    Note over User, Notification: ✅ 성공 플로우
+
+    rect rgba(99, 146, 234, 0.1)
+        Note over User, Saga: Phase 1: 결제 요청 및 초기 검증
+        User->>+Payment: 1. 결제 요청 (동기)
+        Payment->>Payment: 2. 기본 검증<br/>(예약 데이터 조회, 기본 잔액 확인)
+        Payment->>+Saga: 3. 결제 사가 시작 요청
+    end
+
+    rect rgba(255, 152, 0, 0.1)
+        Note over Saga, Concert: Phase 2: 분산 트랜잭션 실행
+        Saga->>Kafka: 4. point-deduction-requested 이벤트 발행
+        Kafka->>+Point: 포인트 차감 요청
+        Point->>Point: 포인트 차감 처리
+        Point->>Kafka: 5. point-deduction-completed 응답
+        Kafka->>Saga: 포인트 차감 성공 알림
+
+        Saga->>Kafka: 6. concert-confirmation-requested 이벤트 발행
+        Kafka->>+Concert: 콘서트 예약 확정 요청
+        Concert->>Concert: 예약 확정 처리
+        Concert->>Kafka: 7. concert-confirmation-completed 응답
+        Kafka->>Saga: 예약 확정 성공 알림
+    end
+
+    rect rgba(76, 175, 80, 0.1)
+        Note over Saga, Notification: Phase 3: 최종 결제 완료
+        Saga->>Saga: 8. 모든 단계 성공 확인
+        Saga->>Kafka: 9. payment-completed 이벤트 발행
+        Kafka->>+Notification: 성공 알림 발송 요청
+        Notification->>Notification: 10. 성공 알림 발송
+        Saga-->>Payment: 사가 완료 알림
+        Payment-->>-User: 11. 결제 완료 응답
+        deactivate Point
+        deactivate Concert
+        deactivate Notification
+        deactivate Saga
+    end
+```
+
+> 실패 플로우
+
+![12_arch_fail.png](./images/12_arch_fail.png)
+
+```mermaid
+sequenceDiagram
+    participant User as 🧑‍💼 사용자
+    participant Payment as 💳 Payment Service
+    participant Saga as 🎭 Saga Orchestrator
+    participant Kafka as 📨 Kafka Topics
+    participant Point as 💰 Point Service
+    participant Concert as 🎵 Concert Service
+    participant Notification as 📱 Notification Service
+    participant Compensation as 🔄 Compensation Handler
+
+    Note over User, Compensation: ❌ 실패 플로우 (콘서트 매진 시나리오)
+
+    rect rgba(99, 146, 234, 0.1)
+        Note over User, Saga: 초기 단계 (성공 플로우와 동일)
+        User->>+Payment: 1-3. 결제 요청 → 사가 시작
+        Payment->>+Saga: 사가 시작 요청
+    end
+
+    rect rgba(76, 175, 80, 0.1)
+        Note over Saga, Point: 포인트 차감 성공
+        Saga->>Kafka: 4. point-deduction-requested
+        Kafka->>+Point: 포인트 차감 요청
+        Point->>Point: 5. 포인트 차감 처리 성공
+        Point->>Kafka: point-deduction-completed
+        Kafka->>Saga: 포인트 차감 성공 알림
+    end
+
+    rect rgba(244, 67, 54, 0.1)
+        Note over Saga, Concert: 콘서트 예약 실패
+        Saga->>Kafka: 6. concert-confirmation-requested
+        Kafka->>+Concert: 콘서트 예약 확정 요청
+        Concert->>Concert: ❌ 콘서트 매진 확인
+        Concert->>Kafka: concert-confirmation-failed
+        Kafka->>Saga: 7. 예약 확정 실패 알림
+    end
+
+    rect rgba(244, 67, 54, 0.1)
+        Note over Saga, Compensation: 보상 트랜잭션 실행
+        Saga->>Saga: 8. 실패 감지 및 보상 시작
+        Saga->>Kafka: 9. compensation-events 발행<br/>(포인트 복구 요청)
+        Kafka->>+Compensation: 보상 트랜잭션 요청
+        Compensation->>Point: 10. 차감된 포인트 복구
+        Point->>Point: 포인트 복구 처리
+        Point->>Compensation: 복구 완료
+        Compensation->>Kafka: compensation-completed
+
+        Kafka->>+Notification: 실패 알림 발송 요청
+        Notification->>Notification: 11. 실패 알림 발송 (매진 안내)
+
+        Saga-->>Payment: 사가 실패 완료
+        Payment-->>-User: 12. 결제 실패 응답 (매진 안내)
+        deactivate Point
+        deactivate Concert
+        deactivate Notification
+        deactivate Compensation
+        deactivate Saga
+    end
+```
+
+> 보상트랜잭션 플로우
+
+![12_arch_recover.png](./images/12_arch_recover.png)
+
+```mermaid
+sequenceDiagram
+    participant Saga as 🎭 Saga Orchestrator
+    participant SagaState as 📊 Saga State Manager
+    participant Kafka as 📨 Kafka Topics
+    participant Point as 💰 Point Service
+    participant Concert as 🎵 Concert Service
+    participant Compensation as 🔄 Compensation Handler
+    participant DLT as 🚨 Dead Letter Topic
+
+    Note over Saga, DLT: 🔄 보상 트랜잭션 상세 플로우
+
+    rect rgba(244, 67, 54, 0.1)
+        Note over Saga, SagaState: 1. 실패 상황 분석
+        Saga->>+SagaState: 실패 지점 조회
+        SagaState-->>Saga: 완료된 작업 목록 반환<br/>✅ 포인트 차감 완료<br/>❌ 콘서트 예약 실패
+    end
+
+    rect rgba(255, 193, 7, 0.1)
+        Note over Saga, Compensation: 2. 보상 트랜잭션 시작
+        Saga->>Kafka: compensation-events 발행
+        Note over Kafka: 보상 이벤트 내용:<br/>- sagaId<br/>- 보상할 작업: POINT_RESTORE<br/>- 원본 데이터
+        Kafka->>+Compensation: 보상 요청 수신
+    end
+
+    rect rgba(255, 193, 7, 0.1)
+        Note over Compensation, Point: 3. 역순 보상 실행
+        Compensation->>+Point: 포인트 복구 요청<br/>(멱등성 키 포함)
+
+        alt 포인트 복구 성공
+            Point->>Point: 💰 포인트 복구 처리
+            Point-->>Compensation: 복구 성공 응답
+            Compensation->>Kafka: compensation-completed 발행
+        else 포인트 복구 실패 (시스템 오류)
+            Point-->>Compensation: 복구 실패 응답
+            Compensation->>Kafka: compensation-failed 발행
+            Kafka->>+DLT: 보상 실패 이벤트 저장
+            Note over DLT: 수동 처리 필요<br/>운영팀 알림 발송
+        end
+    end
+
+    rect rgba(76, 175, 80, 0.1)
+        Note over Saga, SagaState: 4. 최종 상태 업데이트
+        Kafka->>Saga: 보상 완료 알림
+        Saga->>SagaState: 사가 상태 업데이트<br/>(COMPENSATED)
+        SagaState-->>Saga: 상태 저장 완료
+        deactivate Point
+        deactivate Compensation
+        deactivate SagaState
+    end
+
+    Note over Saga, DLT: 💡 핵심 보장 사항
+    Note over Saga, DLT: • 멱등성: 동일 보상 요청 여러 번 실행 안전
+    Note over Saga, DLT: • 원자성: 각 보상 작업은 완전 성공 또는 실패
+    Note over Saga, DLT: • 추적성: 모든 보상 작업 이력 보존
+```
+
+<br>
+
+### Kafka Components
+
+> 💻 **Broker & Replication & ISR**
+
+- Broker : 2
+- Replication : 2
+- 최소 In-Sync-Replicas(ISR) : 2
+
+<br>
+
+> 🎯 **Producers**
+
+| 번호 | Producer 이름             | 역할                              | 발행 토픽                                                                                                       |
+| ---- | ------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 1    | Payment Saga Orchestrator | 분산 트랜잭션 단계별 이벤트 발행  | `point-deduction-requested`<br>`concert-confirmation-requested`<br>`payment-completed`<br>`compensation-events` |
+| 2    | Point Service             | 포인트 처리 결과 이벤트 발행      | `point-deduction-completed`<br>`point-deduction-failed`                                                         |
+| 3    | Concert Service           | 콘서트 예약 처리 결과 이벤트 발행 | `concert-confirmation-completed`<br>`concert-confirmation-failed`                                               |
+| 4    | Compensation Handler      | 보상 트랜잭션 결과 이벤트 발행    | `compensation-completed`                                                                                        |
+
+- 📊 Producer별 토픽 발행 현황
+
+| Producer                  | 발행 토픽 수 | 주요 발행 유형       | 발행 특성           |
+| ------------------------- | ------------ | -------------------- | ------------------- |
+| Payment Saga Orchestrator | 4개          | 트랜잭션 제어 이벤트 | 순차적 단계별 발행  |
+| Point Service             | 2개          | 처리 결과 이벤트     | 성공/실패 상태 응답 |
+| Concert Service           | 2개          | 처리 결과 이벤트     | 성공/실패 상태 응답 |
+| Compensation Handler      | 1개          | 보상 완료 이벤트     | 보상 트랜잭션 결과  |
+
+- 🔄 Producer와 Topic 매핑 관계
+
+| Topic                            | 발행하는 Producer         | 발행 목적               |
+| -------------------------------- | ------------------------- | ----------------------- |
+| `point-deduction-requested`      | Payment Saga Orchestrator | 포인트 차감 작업 시작   |
+| `concert-confirmation-requested` | Payment Saga Orchestrator | 예약 확정 작업 시작     |
+| `payment-completed`              | Payment Saga Orchestrator | 전체 결제 성공 알림     |
+| `compensation-events`            | Payment Saga Orchestrator | 보상 트랜잭션 시작      |
+| `point-deduction-completed`      | Point Service             | 포인트 차감 성공 응답   |
+| `point-deduction-failed`         | Point Service             | 포인트 차감 실패 응답   |
+| `concert-confirmation-completed` | Concert Service           | 예약 확정 성공 응답     |
+| `concert-confirmation-failed`    | Concert Service           | 예약 확정 실패 응답     |
+| `compensation-completed`         | Compensation Handler      | 보상 트랜잭션 완료 알림 |
+
+- 📈 Producer 역할별 분류
+
+| 분류                | Producer                         | 특징                                     |
+| ------------------- | -------------------------------- | ---------------------------------------- |
+| **오케스트레이터**  | Payment Saga Orchestrator        | 전체 트랜잭션 흐름 제어                  |
+| **비즈니스 서비스** | Point Service<br>Concert Service | 각 도메인의 비즈니스 로직 처리 결과 발행 |
+| **보상 처리기**     | Compensation Handler             | 실패 상황에서 보상 작업 결과 발행        |
+
+<br>
+
+> 🗓️ **Topics**
+
+| 번호 | Topic 이름                       | 설명                  | 파티션 수 | 용도               |
+| ---- | -------------------------------- | --------------------- | --------- | ------------------ |
+| 1    | `point-deduction-requested`      | 포인트 차감 요청      | 5개       | 핵심 비즈니스 토픽 |
+| 2    | `point-deduction-completed`      | 포인트 차감 완료      | 3개       | 상태 응답 토픽     |
+| 3    | `point-deduction-failed`         | 포인트 차감 실패      | 2개       | 실패 처리 토픽     |
+| 4    | `concert-confirmation-requested` | 콘서트 예약 확정 요청 | 5개       | 핵심 비즈니스 토픽 |
+| 5    | `concert-confirmation-completed` | 콘서트 예약 확정 완료 | 3개       | 상태 응답 토픽     |
+| 6    | `concert-confirmation-failed`    | 콘서트 예약 확정 실패 | 2개       | 실패 처리 토픽     |
+| 7    | `payment-completed`              | 전체 결제 완료        | 3개       | 완료 알림 토픽     |
+| 8    | `compensation-events`            | 보상 트랜잭션 이벤트  | 2개       | 보상 처리 토픽     |
+| 9    | `saga-state-events`              | Saga 상태 관리 이벤트 | 1개       | 상태 관리 토픽     |
+| 10   | `notification-events`            | 알림 발송 이벤트      | 3개       | 알림 처리 토픽     |
+| 11   | `payment-dlt`                    | Dead Letter Topic     | 1개       | 실패 이벤트 저장   |
+
+<br>
+
+> 👥 **Consumers**
+
+| 번호 | Consumer 이름                 | Consumer Group               | 구독 토픽                                                                                                                    | 역할                         |
+| ---- | ----------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| 1    | Point Service Consumer        | `point-service-group`        | `point-deduction-requested`<br>`compensation-events`                                                                         | 포인트 차감/복구 처리        |
+| 2    | Concert Service Consumer      | `concert-service-group`      | `concert-confirmation-requested`<br>`compensation-events`                                                                    | 콘서트 예약 확정/취소 처리   |
+| 3    | Saga Orchestrator Consumer    | `saga-orchestrator-group`    | `point-deduction-completed`<br>`point-deduction-failed`<br>`concert-confirmation-completed`<br>`concert-confirmation-failed` | 분산 트랜잭션 오케스트레이션 |
+| 4    | Notification Service Consumer | `notification-service-group` | `payment-completed`<br>`payment-failed`<br>`notification-events`                                                             | 사용자 알림 발송             |
+| 5    | Saga State Manager Consumer   | `saga-state-group`           | `saga-state-events`                                                                                                          | Saga 상태 저장/조회          |
+| 6    | DLT Handler Consumer          | `dlt-handler-group`          | `payment-dlt`                                                                                                                | 실패 이벤트 모니터링/처리    |
+
+- 📋 Consumer Group별 토픽 구독 현황
+
+| Consumer Group               | 구독 토픽 수 | 주요 처리 유형   | 처리 특성               |
+| ---------------------------- | ------------ | ---------------- | ----------------------- |
+| `point-service-group`        | 2개          | 포인트 관련 작업 | 사용자별 순서 보장 필요 |
+| `concert-service-group`      | 2개          | 콘서트 예약 작업 | 사용자별 순서 보장 필요 |
+| `saga-orchestrator-group`    | 4개          | 상태 응답 처리   | Saga별 순서 보장 필요   |
+| `notification-service-group` | 3개          | 알림 발송        | 빠른 처리, 순서 무관    |
+| `saga-state-group`           | 1개          | 상태 관리        | 전체 순서 보장 필요     |
+| `dlt-handler-group`          | 1개          | 실패 처리        | 순차적 분석/처리        |
+
+- 🔄 Consumer와 Topic 매핑 관계
+
+| Topic                            | 구독하는 Consumer Group                          | 처리 목적               |
+| -------------------------------- | ------------------------------------------------ | ----------------------- |
+| `point-deduction-requested`      | `point-service-group`                            | 포인트 차감 실행        |
+| `concert-confirmation-requested` | `concert-service-group`                          | 예약 확정 실행          |
+| `compensation-events`            | `point-service-group`<br>`concert-service-group` | 보상 트랜잭션 실행      |
+| `point-deduction-completed`      | `saga-orchestrator-group`                        | Saga 진행 상태 업데이트 |
+| `point-deduction-failed`         | `saga-orchestrator-group`                        | Saga 실패 처리          |
+| `concert-confirmation-completed` | `saga-orchestrator-group`                        | Saga 진행 상태 업데이트 |
+| `concert-confirmation-failed`    | `saga-orchestrator-group`                        | Saga 실패 처리          |
+| `payment-completed`              | `notification-service-group`                     | 성공 알림 발송          |
+| `payment-failed`                 | `notification-service-group`                     | 실패 알림 발송          |
+| `notification-events`            | `notification-service-group`                     | 기타 알림 발송          |
+| `saga-state-events`              | `saga-state-group`                               | Saga 상태 저장          |
+| `payment-dlt`                    | `dlt-handler-group`                              | 실패 이벤트 처리        |
 
 ---
 
 # 3. 결론
 
-Apache Kafka에 대한 개념을 학습하고, 콘서트시나리오에서 EDA(Event Driven Architecture)을 적용했을 때의 한계를 Kafka 에서 해결을 했습니다.
+Apache Kafka에 대한 개념을 학습하고, 콘서트시나리오에서 EDA(Event Driven Architecture)을 적용했을 때의 한계를 Kafka 도입 및 설계 를 통해 이벤트 기반의 분산된 환경을 개선할 수 있게 되었습니다.
 
 ---
 
@@ -501,3 +938,4 @@ Apache Kafka에 대한 개념을 학습하고, 콘서트시나리오에서 EDA(E
 - [우아한 기술블로그 - 우리팀은 카프카를 어떻게 사용하고 있을까](https://techblog.woowahan.com/17386/)
 - [Kafka 메시지 전송보장 방식 알아보기(At Most Once, At Least Once, Exactly Once)](https://curiousjinan.tistory.com/entry/kafka-message-delivery-guarantees)
 - [Baeldung - Kafka Spring Dead Letter Queue](https://www.baeldung.com/kafka-spring-dead-letter-queue)
+- [kakao techmeet2023 - 신뢰성있는 카프카 애플리케이션 만드는 3가지 방법(최원영 cory)](https://youtu.be/7_VdIFH6M6Q?si=jpYzQR_Ziv2_-lOp)
