@@ -542,6 +542,21 @@ DLT(Dead Letter Topic) 은 Kafka의 Consumer에서 메시지 처리중에 실패
 - Automatic Retry: 컨슈머 레벨에서 자동 재시도 메커니즘
 - Circuit Breaker Pattern: Kafka Connect의 에러핸들링으로 회로 차단기 패턴 구현
 
+6. 확장성 문제
+
+- Horizontal Scaling: 파티션수 증가와 컨슈머 인스턴스 추가로 수평확장
+- Batch Processing: 배치 단위 메시지 처리로 처리량 향상
+
+7. 모니터링 실패 문제
+
+- Kafka Streams: 실시간 스트림 처리로 매트릭 생성 및 모니터링
+- Kafka Connect Monitoring: 커넥터 상태 밍 에러로그 모니터링
+
+8. 스키마 진화 문제
+
+- Schema Registry: 스키마 버젼 관리 및 호환성 검증
+- Schema Validation: Producer/Consumer 에서 스키마 검증 자동화
+
 ### Kafka 를 도입하여 콘서트시나리오 개선 설계안
 
 > 플로우 차트
